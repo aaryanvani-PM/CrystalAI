@@ -221,6 +221,7 @@ export const TemplateGallery: React.FC<Props> = ({
             <span className="text-[11px] text-zinc-500 mr-1 hidden sm:inline">Archetype:</span>
             {[
               { id: 'all', label: 'All Layouts' },
+              { id: 'flow', label: 'Visual Flow' },
               { id: 'stepper-pipeline', label: 'System Architecture' },
               { id: 'scenario-area', label: 'Crossover & Area' },
               { id: 'dynamic-slider-schedule', label: 'Dynamic Schedule' },
@@ -290,8 +291,10 @@ export const TemplateGallery: React.FC<Props> = ({
                             </span>
                           </div>
                           <span className="text-[10px] text-zinc-500 font-mono shrink-0 ml-1">
-                            {template.archetype === 'stepper-pipeline'
-                              ? 'Interactive Flow'
+                            {template.archetype === 'flow'
+                              ? `Flow · ${template.data.flowConfig?.layout || 'linear'}`
+                              : template.archetype === 'stepper-pipeline'
+                              ? 'System Pipeline'
                               : template.archetype === 'scenario-area'
                               ? 'Dual Area'
                               : 'Dynamic Schedule'}
@@ -447,6 +450,14 @@ export const TemplateGallery: React.FC<Props> = ({
                       {previewTemplate.complexity}
                     </span>
                   </div>
+                  {previewTemplate.data.flowConfig?.nodes && (
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-zinc-400">Auto-Layout Shape:</span>
+                      <span className="font-semibold text-white font-mono">
+                        {previewTemplate.data.flowConfig.layout} · {previewTemplate.data.flowConfig.nodes.length} nodes
+                      </span>
+                    </div>
+                  )}
                   {previewTemplate.data.pipelineConfig?.steps && (
                     <div className="flex items-center justify-between text-xs">
                       <span className="text-zinc-400">Pipeline Flow Steps:</span>

@@ -1,251 +1,41 @@
-import React, { useState, useEffect } from 'react';
-import { Loader2, Sparkles, LayoutTemplate, ArrowRight, Check, HelpCircle } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import {
+  Loader2,
+  Sparkles,
+  LayoutTemplate,
+  ArrowRight,
+  Check,
+  HelpCircle,
+  ChevronLeft,
+  ChevronRight,
+  FlaskConical,
+} from 'lucide-react';
 
-interface Props {
+export const EVERYDAY_EXAMPLE_PROMPTS = [
+  'How does a credit score work?',
+  'How does Wi-Fi reach your phone?',
+  'How do noise-canceling headphones work?',
+  'How does photosynthesis make food?',
+] as const;
+
+interface PromptBarProps {
   onGenerate: (prompt: string) => Promise<void>;
   isLoading: boolean;
-  onSelectSample: (index: number) => void;
   onOpenTemplates?: () => void;
   onStartTour?: () => void;
+  onOpenEval?: () => void;
   currentPrompt?: string;
-  activeSampleId?: string;
 }
 
-interface QuickExample {
-  id: string;
-  domain: 'Tech' | 'Health' | 'Business' | 'Science';
-  domainEmoji: string;
-  domainLabel: string;
-  metric: string;
-  title: string;
-  highlight: string;
-  prompt: string;
-  sampleIdx: number;
-  sampleId: string;
-  isFeatured?: boolean;
-}
-
-const FEATURED_MODELS: QuickExample[] = [
-  // --- Cross-Domain Featured Highlights ---
-  {
-    id: 'instagram',
-    domain: 'Tech',
-    domainEmoji: '💻',
-    domainLabel: 'System Design',
-    metric: '500M DAU',
-    title: 'Instagram Feed Fan-Out',
-    highlight: 'Hybrid push/pull fanout & Redis sorted sets',
-    prompt: 'Design Instagram high-throughput feed generation and fan-out system architecture with interactive stepper tabs (Mobile CDN, Envoy Gateway, Hybrid Push/Pull Fanout, Redis Sorted Sets, PostgreSQL Shards) handling 500M daily active users.',
-    sampleIdx: 9,
-    sampleId: 'sample-instagram-architecture',
-    isFeatured: true,
-  },
-  {
-    id: 'cardio',
-    domain: 'Health',
-    domainEmoji: '🏃',
-    domainLabel: 'Metabolism',
-    metric: '95% Fat Burn',
-    title: 'Cardio Timing & Substrates',
-    highlight: 'Fat oxidation vs glycogen depletion 75m curve',
-    prompt: 'Compare fat oxidation vs glycogen burn (% Fat vs % Glycogen) over a 75-minute exercise timeline for Elliptical After Lift (post-workout) vs Elliptical Before Lift (pre-workout) with 3 key metrics and metabolic takeaway.',
-    sampleIdx: 0,
-    sampleId: 'sample-cardio-timing',
-    isFeatured: true,
-  },
-  {
-    id: 'saas',
-    domain: 'Business',
-    domainEmoji: '💼',
-    domainLabel: 'SaaS Finance',
-    metric: '128% NRR',
-    title: 'SaaS Cohort Expansion & NRR',
-    highlight: 'Annual upfront commitments vs rolling monthly retention',
-    prompt: 'Compare Annual Upfront commitments (-18% discount) vs Monthly Rolling subscriptions over a 24-month horizon showing Net Revenue Retention (128% vs 88%), logo churn, and customer LTV.',
-    sampleIdx: 2,
-    sampleId: 'sample-saas-pricing',
-    isFeatured: true,
-  },
-  {
-    id: 'crispr',
-    domain: 'Science',
-    domainEmoji: '🔬',
-    domainLabel: 'Genomics',
-    metric: '88% Precision',
-    title: 'CRISPR Prime Editing vs Cas9',
-    highlight: 'On-target search & replace vs DSB translocations',
-    prompt: 'Compare CRISPR Prime Editing search-and-replace against standard Cas9 blunt double-strand breaks across on-target efficiency (88% vs 62%) and off-target translocation indel safety (<0.1% vs 14.8%).',
-    sampleIdx: 13,
-    sampleId: 'sample-crispr-prime-editing',
-    isFeatured: true,
-  },
-
-  // --- Tech & Systems ---
-  {
-    id: 'uber',
-    domain: 'Tech',
-    domainEmoji: '💻',
-    domainLabel: 'Spatial Systems',
-    metric: '<50ms P99',
-    title: 'Uber Geospatial Dispatch',
-    highlight: 'H3 hexagonal indexing & Kafka state streams',
-    prompt: 'Map Uber real-time driver dispatch architecture across H3 hexagonal spatial indexing clusters with batch bipartite matching, Kafka location streams, and Cassandra trip ledger.',
-    sampleIdx: 10,
-    sampleId: 'sample-uber-dispatch',
-  },
-  {
-    id: 'kafka',
-    domain: 'Tech',
-    domainEmoji: '💻',
-    domainLabel: 'Stream Backbone',
-    metric: '180K msgs/s',
-    title: 'Kafka Real-Time Order Stream',
-    highlight: 'KRaft consensus, Flink windows & dual OLAP sink',
-    prompt: 'Map Kafka event-driven real-time order streaming architecture across Envoy gateway ingress, partitioned topic log replication with Raft KRaft consensus, Apache Flink stateful aggregations, and dual OLAP analytical sink.',
-    sampleIdx: 14,
-    sampleId: 'sample-kafka-streaming',
-  },
-  {
-    id: 'rag',
-    domain: 'Tech',
-    domainEmoji: '💻',
-    domainLabel: 'AI & ML',
-    metric: 'Sub-300ms',
-    title: 'Enterprise LLM RAG Pipeline',
-    highlight: 'Hybrid vector search & cross-encoder rerank',
-    prompt: 'Create an enterprise RAG search architecture with hybrid dense vector retrieval, BM25 keyword fusion, cross-encoder re-ranking, and grounded Gemini synthesis with citation anchoring.',
-    sampleIdx: 12,
-    sampleId: 'sample-rag-pipeline',
-  },
-  {
-    id: 'npu',
-    domain: 'Tech',
-    domainEmoji: '💻',
-    domainLabel: 'Edge AI',
-    metric: '38ms Tokens',
-    title: 'Edge NPU vs Cloud Inference',
-    highlight: 'Quantized Int4 local execution vs cloud GPU',
-    prompt: 'Compare on-device quantized Int4 NPU local execution against centralized cloud GPU clusters across P95 token latency (38ms vs 640ms), monthly compute bills, and offline availability.',
-    sampleIdx: 5,
-    sampleId: 'sample-edge-ai',
-  },
-
-  // --- Health & Fitness ---
-  {
-    id: 'weekly-stress',
-    domain: 'Health',
-    domainEmoji: '🏃',
-    domainLabel: 'Periodization',
-    metric: '620 AU Load',
-    title: 'Weekly Stress & Recovery Schedule',
-    highlight: '5-day lifting split with dynamic Zone 2 cardio slider',
-    prompt: '5-Day lifting split + dynamic 45-min Zone 2 cardio frequency schedule from Mon to Sun with an interactive slider for cardio days per week, pink lifting stress bars, yellow cardio stress bars, and cyan fat oxidation curve.',
-    sampleIdx: 1,
-    sampleId: 'sample-weekly-stress',
-  },
-  {
-    id: 'hypertrophy',
-    domain: 'Health',
-    domainEmoji: '🏃',
-    domainLabel: 'Muscle Physiology',
-    metric: '94% Stimulus',
-    title: 'Hypertrophy vs Systemic Fatigue',
-    highlight: 'MPS stimulus plateau vs central nervous system fatigue',
-    prompt: 'Compare optimal weekly hypertrophy set volume (14-18 sets per muscle group) against excessive junk volume (28-36 sets) showing muscle protein synthesis stimulus plateau and systemic CNS fatigue accumulation curve.',
-    sampleIdx: 15,
-    sampleId: 'sample-hypertrophy-volume',
-  },
-
-  // --- Business & Finance ---
-  {
-    id: 'stripe',
-    domain: 'Business',
-    domainEmoji: '💼',
-    domainLabel: 'FinTech Rails',
-    metric: '99.999% SLA',
-    title: 'Stripe Payment Settlement',
-    highlight: 'Redis idempotency vault & double-entry ledger',
-    prompt: 'Architect Stripe global payment settlement engine with client tokenization, distributed Redis idempotency vault, ISO 8583 bank authorization, and immutable double-entry ledger.',
-    sampleIdx: 11,
-    sampleId: 'sample-stripe-settlement',
-  },
-  {
-    id: 'waterfall',
-    domain: 'Business',
-    domainEmoji: '💼',
-    domainLabel: 'Cap Table & VC',
-    metric: '$45M Common',
-    title: 'VC Liquidation Waterfall',
-    highlight: '1x Non-Participating vs 2x Participating preferred',
-    prompt: 'Compare startup venture capital liquidation waterfall for 1x Non-Participating Preferred vs 2x Participating Preferred with no cap across exit valuations from $10M to $130M showing common shareholder payout vs preferred recovery.',
-    sampleIdx: 16,
-    sampleId: 'sample-liquidation-waterfall',
-  },
-  {
-    id: 'sor',
-    domain: 'Business',
-    domainEmoji: '💼',
-    domainLabel: 'Trading Desk',
-    metric: '-18.4 bps',
-    title: 'Order Routing & Slippage',
-    highlight: 'Dark pool hidden liquidity vs single lit fill',
-    prompt: 'Compare algorithmic multi-venue dark pool order routing against single lit exchange execution slippage and fill probability for institutional trades.',
-    sampleIdx: 8,
-    sampleId: 'sample-trading-sor',
-  },
-
-  // --- Science & Biotech ---
-  {
-    id: 'mrna',
-    domain: 'Science',
-    domainEmoji: '🔬',
-    domainLabel: 'Biotechnology',
-    metric: '95% Titers',
-    title: 'mRNA Lipid Nanoparticle Delivery',
-    highlight: 'Endosomal escape, spike synthesis & memory B/T cells',
-    prompt: 'Model mRNA vaccine lipid nanoparticle cellular delivery and immune activation cascade across endosomal escape, ribosomal spike protein synthesis, dendritic cell MHC presentation, and long-term neutralizing antibody memory.',
-    sampleIdx: 17,
-    sampleId: 'sample-mrna-vaccine',
-  },
-  {
-    id: 'grid-storage',
-    domain: 'Science',
-    domainEmoji: '🔬',
-    domainLabel: 'Clean Energy',
-    metric: '412 MWh Saved',
-    title: 'Renewable Grid Battery Dispatch',
-    highlight: '7-day solar & wind with lithium-ion dispatch slider',
-    prompt: '7-Day solar and wind balancing schedule with dynamic lithium-ion battery reserve dispatch slider, daytime solar output bars, and evening discharge supply curve.',
-    sampleIdx: 4,
-    sampleId: 'sample-grid-storage',
-  },
-];
-
-interface DomainTab {
-  id: string;
-  label: string;
-  emoji: string;
-}
-
-const DOMAIN_TABS: DomainTab[] = [
-  { id: 'Featured', label: 'Featured', emoji: '✨' },
-  { id: 'Tech', label: 'Tech & Systems', emoji: '💻' },
-  { id: 'Health', label: 'Health & Fitness', emoji: '🏃' },
-  { id: 'Business', label: 'Business & Finance', emoji: '💼' },
-  { id: 'Science', label: 'Science & Biotech', emoji: '🔬' },
-];
-
-export const PromptBar: React.FC<Props> = ({
+export const PromptBar: React.FC<PromptBarProps> = ({
   onGenerate,
   isLoading,
-  onSelectSample,
   onOpenTemplates,
   onStartTour,
+  onOpenEval,
   currentPrompt,
-  activeSampleId,
 }) => {
   const [prompt, setPrompt] = useState(currentPrompt || '');
-  const [activeDomain, setActiveDomain] = useState<string>('Featured');
 
   useEffect(() => {
     if (currentPrompt !== undefined) {
@@ -259,61 +49,54 @@ export const PromptBar: React.FC<Props> = ({
     onGenerate(prompt.trim());
   };
 
-  const handleSelectExample = (example: QuickExample) => {
-    setPrompt(example.prompt);
-    onSelectSample(example.sampleIdx);
-  };
-
-  // Filter items based on active domain
-  const visibleExamples = React.useMemo(() => {
-    if (activeDomain === 'Featured') {
-      return FEATURED_MODELS.filter((item) => item.isFeatured);
-    }
-    return FEATURED_MODELS.filter((item) => item.domain === activeDomain);
-  }, [activeDomain]);
-
-  const getDomainStyle = (domain: string) => {
-    switch (domain) {
-      case 'Tech':
-        return 'text-cyan-300 bg-cyan-950/40 border-cyan-800/40';
-      case 'Health':
-        return 'text-emerald-300 bg-emerald-950/40 border-emerald-800/40';
-      case 'Business':
-        return 'text-amber-300 bg-amber-950/40 border-amber-800/40';
-      case 'Science':
-        return 'text-sky-300 bg-sky-950/40 border-sky-800/40';
-      default:
-        return 'text-zinc-400 bg-zinc-800/50 border-zinc-700/50';
-    }
+  const handleChipClick = (examplePrompt: string) => {
+    if (isLoading) return;
+    setPrompt(examplePrompt);
+    onGenerate(examplePrompt);
   };
 
   return (
-    <div className="w-full max-w-4xl mx-auto flex flex-col gap-5">
-      {/* Integrated Unified Header (No Redundant Top Bar) */}
-      <div className="w-full flex items-center justify-between pt-1 pb-0.5">
-        <div className="flex items-center gap-2.5">
-          <div className="w-7 h-7 rounded-lg bg-zinc-800/90 border border-zinc-700/80 flex items-center justify-center shadow-xs">
-            <Sparkles className="w-3.5 h-3.5 text-zinc-300" />
+    <div className="w-full min-w-0 max-w-full mx-auto flex flex-col gap-2.5 sm:gap-3">
+      {/* Compact Single-Row Top Bar */}
+      <header className="w-full min-w-0 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="w-7 h-7 rounded-lg bg-zinc-900 border border-zinc-700/80 flex items-center justify-center p-1 shrink-0">
+            <svg viewBox="0 0 24 24" fill="none" className="w-4 h-4 text-white">
+              <line x1="6" y1="6" x2="12" y2="17" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+              <line x1="18" y1="6" x2="12" y2="17" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+              <line x1="8" y1="10.5" x2="16" y2="10.5" stroke="#71717a" strokeWidth="1.5" strokeLinecap="round" strokeDasharray="1.5 2" />
+              <circle cx="12" cy="10.5" r="1.2" fill="currentColor" />
+              <circle cx="6" cy="6" r="2.2" fill="#18181b" stroke="currentColor" strokeWidth="1.5" />
+              <circle cx="12" cy="17" r="2.4" fill="#18181b" stroke="#38bdf8" strokeWidth="1.5" />
+              <circle cx="18" cy="6" r="2.2" fill="#18181b" stroke="currentColor" strokeWidth="1.5" />
+            </svg>
           </div>
-          <div className="flex items-center gap-2">
-            <span className="font-bold text-sm tracking-tight text-white">
-              Visualizer<span className="text-zinc-400 font-normal">AI</span>
-            </span>
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-zinc-900 border border-zinc-800 text-zinc-400 hidden sm:inline">
-              Universal Visualizer
-            </span>
-          </div>
+          <span className="font-bold text-sm tracking-tight text-white whitespace-nowrap shrink-0">
+            Visualizer<span className="text-zinc-400 font-normal">AI</span>
+          </span>
         </div>
 
-        <div className="flex items-center gap-2 text-xs">
+        <nav className="flex items-center gap-2 text-xs shrink-0">
+          {onOpenEval && (
+            <button
+              type="button"
+              onClick={onOpenEval}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-zinc-800/90 bg-[#161619] hover:bg-zinc-800 text-zinc-300 hover:text-white transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              title="Prompt Depth & Outcome Eval Suite"
+            >
+              <FlaskConical className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+              <span className="hidden sm:inline">Eval</span>
+            </button>
+          )}
+
           {onStartTour && (
             <button
               type="button"
               onClick={onStartTour}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-zinc-800/80 bg-[#161619] hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 transition-colors cursor-pointer text-xs"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-zinc-800/90 bg-[#161619] hover:bg-zinc-800 text-zinc-300 hover:text-white transition-colors cursor-pointer whitespace-nowrap shrink-0"
               title="Feature Walkthrough Tour"
             >
-              <HelpCircle className="w-3.5 h-3.5 text-zinc-400" />
+              <HelpCircle className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
               <span className="hidden sm:inline">Tour</span>
             </button>
           )}
@@ -323,172 +106,462 @@ export const PromptBar: React.FC<Props> = ({
               type="button"
               data-tour="tour-templates"
               onClick={onOpenTemplates}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-zinc-700/80 bg-zinc-800/90 hover:bg-zinc-700 text-zinc-100 font-medium transition-colors cursor-pointer shadow-xs text-xs"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-700/80 bg-zinc-800/90 hover:bg-zinc-700 text-zinc-100 font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
-              <LayoutTemplate className="w-3.5 h-3.5 text-zinc-300" />
+              <LayoutTemplate className="w-3.5 h-3.5 text-zinc-300 shrink-0" />
               <span>Templates</span>
-              <span className="text-[10px] font-mono bg-zinc-900/90 text-zinc-400 px-1.5 py-0.2 rounded-md ml-0.5 font-bold">
-                18
-              </span>
             </button>
           )}
-        </div>
-      </div>
+        </nav>
+      </header>
 
-      {/* Hero Headline & Value Proposition */}
-      <div className="text-center flex flex-col items-center gap-2 pt-1 pb-1">
-        <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight text-white leading-tight">
-          Turn Any Idea, Data, or System into{' '}
-          <span className="text-transparent bg-clip-text bg-gradient-to-r from-zinc-100 via-zinc-200 to-zinc-400">
-            Interactive Visuals
-          </span>
-        </h1>
+      {/* Single-Line Compact Hero */}
+      <h1 className="text-center text-[15px] min-[420px]:text-lg sm:text-2xl lg:text-[28px] font-bold tracking-tight text-white leading-tight whitespace-nowrap overflow-hidden text-ellipsis px-1">
+        Ask anything. Get a diagram, not an essay.
+      </h1>
 
-        <p className="text-xs sm:text-sm text-zinc-400 max-w-xl leading-relaxed">
-          Transform complex workflows, system architectures, metabolic protocols, and financial models into live, responsive diagrams with interactive sliders and real-time scenario controls.
-        </p>
-      </div>
-
-      {/* Modern AI Command Center Prompt Bar */}
+      {/* Compact Command Prompt Bar with Animated Running Border Beam */}
       <form
         data-tour="tour-prompt"
         onSubmit={handleSubmit}
-        className="group relative flex flex-col rounded-2xl bg-[#141417] border border-zinc-800 shadow-2xl focus-within:border-zinc-500 focus-within:ring-2 focus-within:ring-zinc-500/20 transition-all p-2.5"
+        className="group relative w-full max-w-4xl mx-auto rounded-2xl p-[1.5px] overflow-hidden shadow-xl transition-all duration-300 focus-within:shadow-[0_0_32px_-6px_rgba(56,189,248,0.28)] hover:shadow-[0_0_24px_-6px_rgba(56,189,248,0.16)]"
       >
-        <textarea
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-          placeholder="Describe any concept, workflow, or system (e.g. 'Instagram feed fan-out with Redis' or 'Cardio fat oxidation vs glycogen burn' or 'SaaS NRR cohort retention')..."
-          className="w-full bg-transparent text-sm text-zinc-100 placeholder-zinc-500 resize-none px-3 pt-1 pb-2 focus:outline-none min-h-[52px] max-h-36 leading-relaxed"
-          rows={2}
-          disabled={isLoading}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault();
-              handleSubmit(e);
-            }
+        {/* Soft Ambient Radiance */}
+        <div
+          className="absolute -inset-[200%] animate-border-beam opacity-25 group-hover:opacity-45 group-focus-within:opacity-60 blur-xl pointer-events-none transition-opacity duration-500"
+          style={{
+            background:
+              'conic-gradient(from 0deg at 50% 50%, transparent 0deg, transparent 70deg, #38bdf8 120deg, #6366f1 165deg, #a855f7 205deg, #f43f5e 245deg, #f59e0b 285deg, #10b981 325deg, #06b6d4 350deg, transparent 360deg)',
           }}
         />
 
-        {/* Input Bar Action Footer */}
-        <div className="flex items-center justify-between pt-1 border-t border-zinc-800/60 px-1">
-          <div className="text-[11px] text-zinc-500 font-mono flex items-center gap-1.5 select-none">
-            <kbd className="px-1.5 py-0.5 rounded bg-zinc-800/80 border border-zinc-700/60 text-[10px] text-zinc-300">
-              ↵ Enter
-            </kbd>
-            <span className="hidden sm:inline">to visualize</span>
-          </div>
+        {/* Sharp Luminous Running Spectrum Border Track */}
+        <div
+          className="absolute -inset-[200%] animate-border-beam opacity-80 group-hover:opacity-95 group-focus-within:opacity-100 pointer-events-none transition-opacity duration-500"
+          style={{
+            background:
+              'conic-gradient(from 0deg at 50% 50%, #27272a 0deg, #27272a 70deg, #38bdf8 120deg, #6366f1 165deg, #a855f7 205deg, #f43f5e 245deg, #f59e0b 285deg, #10b981 325deg, #06b6d4 350deg, #27272a 360deg)',
+          }}
+        />
 
-          <div className="flex items-center gap-2">
-            <button
-              type="submit"
-              disabled={!prompt.trim() || isLoading}
-              className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white hover:bg-zinc-200 text-black font-semibold text-xs transition-all shadow-md cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
-            >
-              {isLoading ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-black" />
-                  <span>Synthesizing...</span>
-                </>
-              ) : (
-                <>
-                  <Sparkles className="w-3.5 h-3.5 text-black" />
-                  <span>Visualize Concept</span>
-                </>
-              )}
-            </button>
-          </div>
+        {/* Single-Row Inner Command Bar */}
+        <div className="relative w-full rounded-[15px] bg-[#141418] px-2.5 py-2 sm:px-3 sm:py-2 z-10 flex items-center gap-2">
+          <input
+            type="text"
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            placeholder="How does a mortgage work?"
+            aria-label="Ask anything to generate a diagram"
+            className="flex-1 min-w-0 bg-transparent text-sm text-zinc-100 placeholder-zinc-500 px-2 py-1.5 focus:outline-none"
+            disabled={isLoading}
+          />
+
+          <button
+            type="submit"
+            disabled={!prompt.trim() || isLoading}
+            className="flex items-center justify-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-xl bg-white hover:bg-zinc-200 text-black font-semibold text-xs transition-colors shadow-sm cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
+          >
+            {isLoading ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-black shrink-0" />
+                <span>Generating...</span>
+              </>
+            ) : (
+              <>
+                <Sparkles className="w-3.5 h-3.5 text-black shrink-0" />
+                <span>Diagram</span>
+              </>
+            )}
+          </button>
         </div>
       </form>
 
-      {/* Multi-Domain Presets & Quick Examples Section */}
-      <div className="flex flex-col gap-2.5">
-        <div className="flex items-center justify-between gap-3 flex-wrap">
-          {/* Domain Category Filter Tabs with Emojis */}
-          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar text-xs">
-            <span className="text-[11px] text-zinc-500 font-medium mr-1.5 shrink-0 hidden sm:inline">
-              Domains:
-            </span>
-            {DOMAIN_TABS.map((tab) => {
-              const isActive = activeDomain === tab.id;
+      {/* Instant-Generate Everyday Example Prompt Chips */}
+      <div
+        className="w-full min-w-0 max-w-5xl mx-auto flex items-center justify-start lg:justify-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-0.5"
+        aria-label="Everyday example prompts"
+      >
+        {EVERYDAY_EXAMPLE_PROMPTS.map((examplePrompt) => (
+          <button
+            key={examplePrompt}
+            type="button"
+            disabled={isLoading}
+            onClick={() => handleChipClick(examplePrompt)}
+            className="px-3 py-1.5 rounded-lg border border-zinc-800 bg-[#151519] hover:bg-zinc-800/90 hover:border-zinc-600 text-zinc-300 hover:text-white text-xs font-medium transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
+          >
+            {examplePrompt}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+// ---------------- Blueprint Carousel (Rendered BELOW Canvas) ----------------
+
+type BlueprintCategory = 'Everyday' | 'Money' | 'Health' | 'Science' | 'Society' | 'Tech';
+
+interface BlueprintCardItem {
+  id: string;
+  category: Exclude<BlueprintCategory, 'Everyday'>;
+  title: string;
+  highlight: string;
+  prompt: string;
+  sampleIdx: number;
+  sampleId: string;
+  isEveryday?: boolean;
+}
+
+const BLUEPRINT_ITEMS: BlueprintCardItem[] = [
+  // --- First 5 Visible Everyday Blueprints (Default Tab) ---
+  {
+    id: 'everyday-mortgage',
+    category: 'Money',
+    title: 'How does a mortgage work?',
+    highlight: 'From application to keys to monthly payments.',
+    prompt: 'How does a mortgage work?',
+    sampleIdx: 21,
+    sampleId: 'sample-mortgage-flow',
+    isEveryday: true,
+  },
+  {
+    id: 'everyday-caffeine',
+    category: 'Health',
+    title: 'How does caffeine affect sleep?',
+    highlight: 'Why afternoon coffee makes it harder to get deep sleep at night.',
+    prompt: 'How does caffeine affect sleep?',
+    sampleIdx: 22,
+    sampleId: 'sample-caffeine-sleep',
+    isEveryday: true,
+  },
+  {
+    id: 'everyday-bill-law',
+    category: 'Society',
+    title: 'How does a bill become law?',
+    highlight: 'How a new idea gets debated, voted on, and signed into law.',
+    prompt: 'How does a bill become law?',
+    sampleIdx: 23,
+    sampleId: 'sample-bill-to-law',
+    isEveryday: true,
+  },
+  {
+    id: 'everyday-compound',
+    category: 'Money',
+    title: 'How does compound interest grow?',
+    highlight: 'How interest earns its own interest so savings grow faster.',
+    prompt: 'How does compound interest grow?',
+    sampleIdx: 24,
+    sampleId: 'sample-compound-interest',
+    isEveryday: true,
+  },
+  {
+    id: 'everyday-vaccines',
+    category: 'Science',
+    title: 'How do vaccines train the immune system?',
+    highlight: 'How a safe practice germ teaches your body to fight real ones.',
+    prompt: 'How do vaccines train the immune system?',
+    sampleIdx: 25,
+    sampleId: 'sample-vaccines-immunity',
+    isEveryday: true,
+  },
+
+  // --- Additional Everyday & Category Blueprints ---
+  {
+    id: 'habit-loop',
+    category: 'Health',
+    title: 'The Four-Stage Habit Loop',
+    highlight: 'How a trigger, craving, action, and reward lock in a daily habit.',
+    prompt: 'Explain how the four-stage habit loop works from cue to craving, routine, and reward.',
+    sampleIdx: 18,
+    sampleId: 'sample-habit-loop',
+    isEveryday: true,
+  },
+  {
+    id: 'refinance-tree',
+    category: 'Money',
+    title: 'Should I Refinance?',
+    highlight: 'How to see if a lower loan rate saves more than the switching fees.',
+    prompt: 'Should I refinance my mortgage? Show the decision flow based on rate drop, closing costs, and how long I stay.',
+    sampleIdx: 19,
+    sampleId: 'sample-refinance-decision',
+    isEveryday: true,
+  },
+  {
+    id: 'sleep-debt',
+    category: 'Health',
+    title: 'Why Sleep Debt Slows Focus',
+    highlight: 'Why too little sleep slows your focus and reaction time.',
+    prompt: 'Why does sleep debt slow down focus and decision making? Show the causes, brain mechanism, and outcomes.',
+    sampleIdx: 20,
+    sampleId: 'sample-sleep-debt-focus',
+  },
+  {
+    id: 'cardio',
+    category: 'Health',
+    title: 'Cardio Timing & Substrates',
+    highlight: 'How lifting before or after cardio changes which fuel you burn.',
+    prompt: 'Compare fat oxidation vs glycogen burn over a 75-minute workout after vs before lifting.',
+    sampleIdx: 0,
+    sampleId: 'sample-cardio-timing',
+  },
+  {
+    id: 'weekly-stress',
+    category: 'Health',
+    title: 'Weekly Stress & Recovery Schedule',
+    highlight: 'How to balance lifting days, cardio days, and rest all week.',
+    prompt: '5-Day lifting split + dynamic 45-min Zone 2 cardio frequency schedule from Mon to Sun.',
+    sampleIdx: 1,
+    sampleId: 'sample-weekly-stress',
+  },
+  {
+    id: 'hypertrophy',
+    category: 'Health',
+    title: 'Hypertrophy vs Systemic Fatigue',
+    highlight: 'When extra workout sets stop building muscle and just tire you out.',
+    prompt: 'Compare optimal weekly hypertrophy set volume against excessive junk volume.',
+    sampleIdx: 15,
+    sampleId: 'sample-hypertrophy-volume',
+  },
+  {
+    id: 'saas',
+    category: 'Money',
+    title: 'SaaS Cohort Expansion & NRR',
+    highlight: 'How yearly plans compare to monthly plans for keeping customers.',
+    prompt: 'Compare annual upfront commitments vs monthly rolling subscriptions over 24 months.',
+    sampleIdx: 2,
+    sampleId: 'sample-saas-pricing',
+  },
+  {
+    id: 'stripe',
+    category: 'Money',
+    title: 'Stripe Payment Settlement',
+    highlight: 'What happens in the seconds after you tap a card to pay.',
+    prompt: 'Architect Stripe global payment settlement engine with tokenization and double-entry ledger.',
+    sampleIdx: 11,
+    sampleId: 'sample-stripe-settlement',
+  },
+  {
+    id: 'waterfall',
+    category: 'Money',
+    title: 'VC Liquidation Waterfall',
+    highlight: 'Who gets paid first when a startup sells for different prices.',
+    prompt: 'Compare startup venture capital liquidation waterfall for 1x vs 2x preferred shares.',
+    sampleIdx: 16,
+    sampleId: 'sample-liquidation-waterfall',
+  },
+  {
+    id: 'crispr',
+    category: 'Science',
+    title: 'CRISPR Prime Editing vs Cas9',
+    highlight: 'How a gentler gene-editing tool swaps DNA with fewer mistakes.',
+    prompt: 'Compare CRISPR Prime Editing search-and-replace against standard Cas9.',
+    sampleIdx: 13,
+    sampleId: 'sample-crispr-prime-editing',
+  },
+  {
+    id: 'mrna',
+    category: 'Science',
+    title: 'mRNA Lipid Nanoparticle Delivery',
+    highlight: 'How a tiny fat bubble brings cells instructions to build immunity.',
+    prompt: 'Model mRNA vaccine lipid nanoparticle cellular delivery and immune activation cascade.',
+    sampleIdx: 17,
+    sampleId: 'sample-mrna-vaccine',
+  },
+  {
+    id: 'grid-storage',
+    category: 'Science',
+    title: 'Renewable Grid Battery Dispatch',
+    highlight: 'How giant batteries save daytime solar power for the evening.',
+    prompt: '7-Day solar and wind balancing schedule with dynamic lithium-ion battery reserve slider.',
+    sampleIdx: 4,
+    sampleId: 'sample-grid-storage',
+  },
+
+  // --- Tech Examples (Under the Tech Tab) ---
+  {
+    id: 'instagram',
+    category: 'Tech',
+    title: 'Instagram Feed Fan-Out',
+    highlight: "How a new post reaches millions of followers' feeds in seconds.",
+    prompt: 'Design Instagram high-throughput feed generation and fan-out system architecture.',
+    sampleIdx: 9,
+    sampleId: 'sample-instagram-architecture',
+  },
+  {
+    id: 'uber',
+    category: 'Tech',
+    title: 'Uber Geospatial Dispatch',
+    highlight: 'How Uber finds nearby drivers and picks the fastest match.',
+    prompt: 'Map Uber real-time driver dispatch architecture across H3 hexagonal spatial clusters.',
+    sampleIdx: 10,
+    sampleId: 'sample-uber-dispatch',
+  },
+  {
+    id: 'kafka',
+    category: 'Tech',
+    title: 'Kafka Real-Time Order Stream',
+    highlight: 'How online orders move through live queues without getting lost.',
+    prompt: 'Map Kafka event-driven real-time order streaming architecture.',
+    sampleIdx: 14,
+    sampleId: 'sample-kafka-streaming',
+  },
+  {
+    id: 'rag',
+    category: 'Tech',
+    title: 'Enterprise LLM RAG Pipeline',
+    highlight: 'How an AI searches your files before writing an answer.',
+    prompt: 'Create an enterprise RAG search architecture with hybrid vector retrieval and reranking.',
+    sampleIdx: 12,
+    sampleId: 'sample-rag-pipeline',
+  },
+  {
+    id: 'npu',
+    category: 'Tech',
+    title: 'Edge NPU vs Cloud Inference',
+    highlight: 'How running AI on your device compares to using cloud servers.',
+    prompt: 'Compare on-device quantized Int4 NPU local execution against centralized cloud GPU clusters.',
+    sampleIdx: 5,
+    sampleId: 'sample-edge-ai',
+  },
+];
+
+const CAROUSEL_TABS: readonly { id: BlueprintCategory; label: BlueprintCategory }[] = [
+  { id: 'Everyday', label: 'Everyday' },
+  { id: 'Money', label: 'Money' },
+  { id: 'Health', label: 'Health' },
+  { id: 'Science', label: 'Science' },
+  { id: 'Society', label: 'Society' },
+  { id: 'Tech', label: 'Tech' },
+];
+
+interface BlueprintCarouselProps {
+  onSelectSample: (index: number) => void;
+  activeSampleId?: string;
+}
+
+export const BlueprintCarousel: React.FC<BlueprintCarouselProps> = ({
+  onSelectSample,
+  activeSampleId,
+}) => {
+  const [activeTab, setActiveTab] = useState<BlueprintCategory>('Everyday');
+  const railScrollRef = useRef<HTMLDivElement>(null);
+
+  const visibleBlueprints = React.useMemo(() => {
+    if (activeTab === 'Everyday') {
+      return BLUEPRINT_ITEMS.filter((item) => item.isEveryday);
+    }
+    return BLUEPRINT_ITEMS.filter((item) => item.category === activeTab);
+  }, [activeTab]);
+
+  const scrollRail = (direction: 'left' | 'right') => {
+    if (railScrollRef.current) {
+      railScrollRef.current.scrollBy({
+        left: direction === 'left' ? -320 : 320,
+        behavior: 'smooth',
+      });
+    }
+  };
+
+  return (
+    <section
+      aria-label="Explore blueprints"
+      className="w-full min-w-0 max-w-full flex flex-col gap-3 pt-4 border-t border-zinc-800/70"
+    >
+      <div className="w-full min-w-0 flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-center gap-3 flex-wrap min-w-0 max-w-full">
+          <h2 className="text-sm sm:text-base font-semibold text-zinc-100 tracking-tight whitespace-nowrap">
+            Explore Blueprints
+          </h2>
+
+          {/* Interactive Filter Tabs */}
+          <div className="flex items-center gap-1 p-1 rounded-xl bg-[#151519] border border-zinc-800/90 overflow-x-auto no-scrollbar max-w-full min-w-0">
+            {CAROUSEL_TABS.map((tab) => {
+              const isActive = activeTab === tab.id;
               return (
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setActiveDomain(tab.id)}
-                  className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer shrink-0 ${
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     isActive
-                      ? 'bg-zinc-200 text-zinc-950 font-semibold shadow-xs'
-                      : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/60'
+                      ? 'bg-zinc-100 text-zinc-950 font-semibold'
+                      : 'text-zinc-400 hover:text-white'
                   }`}
                 >
-                  <span className="text-xs">{tab.emoji}</span>
-                  <span>{tab.label}</span>
+                  {tab.label}
                 </button>
               );
             })}
           </div>
-
-          {/* Template Gallery Link CTA */}
-          {onOpenTemplates && (
-            <button
-              type="button"
-              onClick={onOpenTemplates}
-              className="inline-flex items-center gap-1.5 text-xs text-zinc-400 hover:text-white transition-colors cursor-pointer ml-auto group py-1"
-            >
-              <LayoutTemplate className="w-3.5 h-3.5 text-zinc-400 group-hover:text-zinc-200" />
-              <span className="font-medium">Browse all 18 templates</span>
-              <ArrowRight className="w-3 h-3 text-zinc-500 group-hover:translate-x-0.5 transition-transform" />
-            </button>
-          )}
         </div>
 
-        {/* Curated Multi-Domain Cards Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-          {visibleExamples.map((ex) => {
-            const isActive = activeSampleId === ex.sampleId;
+        {/* Scroll Controls */}
+        <div className="flex items-center gap-1.5 ml-auto shrink-0">
+          <button
+            type="button"
+            onClick={() => scrollRail('left')}
+            className="w-7 h-7 rounded-lg border border-zinc-800 bg-[#161619] hover:bg-zinc-800 text-zinc-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+            aria-label="Scroll blueprints left"
+          >
+            <ChevronLeft className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => scrollRail('right')}
+            className="w-7 h-7 rounded-lg border border-zinc-800 bg-[#161619] hover:bg-zinc-800 text-zinc-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+            aria-label="Scroll blueprints right"
+          >
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Horizontal Blueprint Cards Rail */}
+      <div className="relative w-full min-w-0 max-w-full overflow-hidden">
+        <div
+          ref={railScrollRef}
+          className="w-full flex items-stretch gap-3 overflow-x-auto pb-2 pt-1 scroll-smooth no-scrollbar snap-x"
+        >
+          {visibleBlueprints.map((item) => {
+            const isActive = activeSampleId === item.sampleId;
             return (
               <button
-                key={ex.id}
+                key={item.id}
                 type="button"
-                onClick={() => handleSelectExample(ex)}
-                className={`group p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-2 ${
+                onClick={() => onSelectSample(item.sampleIdx)}
+                className={`shrink-0 w-[268px] sm:w-[295px] snap-start p-4 rounded-xl border text-left transition-colors cursor-pointer flex flex-col justify-between gap-2.5 group ${
                   isActive
-                    ? 'border-zinc-500 bg-[#1c1c22] ring-1 ring-zinc-500/40 shadow-xs'
-                    : 'border-zinc-800/80 bg-[#151518]/60 hover:bg-[#1a1a20] hover:border-zinc-700'
+                    ? 'border-blue-500/80 bg-[#141b29]'
+                    : 'border-zinc-800 bg-[#151519] hover:border-zinc-600 hover:bg-[#1a1a20]'
                 }`}
               >
-                <div className="flex items-center justify-between text-[11px]">
-                  <div className="flex items-center gap-1.5">
-                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium border flex items-center gap-1 ${getDomainStyle(ex.domain)}`}>
-                      <span>{ex.domainEmoji}</span>
-                      <span>{ex.domain}</span>
-                    </span>
-                    <span className="text-[10px] text-zinc-500 font-mono hidden sm:inline truncate max-w-[80px]">
-                      {ex.domainLabel}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <span className="text-[10px] font-mono text-zinc-400">{ex.metric}</span>
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-400">
+                    <span className="truncate">{item.category}</span>
                     {isActive && (
-                      <Check className="w-3 h-3 text-emerald-400 stroke-[2.5]" />
+                      <span className="inline-flex items-center gap-1 text-emerald-400 font-medium shrink-0">
+                        <Check className="w-3 h-3" /> Active
+                      </span>
                     )}
+                  </div>
+
+                  <div className="text-sm font-semibold text-white group-hover:text-blue-200 leading-snug line-clamp-1 transition-colors">
+                    {item.title}
+                  </div>
+                  <div className="text-xs text-zinc-400 leading-normal line-clamp-2">
+                    {item.highlight}
                   </div>
                 </div>
 
-                <div>
-                  <div className="text-xs font-semibold text-zinc-100 group-hover:text-white leading-snug line-clamp-1">
-                    {ex.title}
-                  </div>
-                  <div className="text-[11px] text-zinc-400 leading-normal line-clamp-1 mt-0.5">
-                    {ex.highlight}
-                  </div>
+                <div className="flex items-center gap-1 text-xs text-zinc-400 group-hover:text-zinc-200 pt-2 border-t border-zinc-800/70 transition-colors">
+                  <span>{isActive ? 'Loaded on canvas' : 'Load diagram'}</span>
+                  <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
                 </div>
               </button>
             );
           })}
         </div>
       </div>
-    </div>
+    </section>
   );
 };

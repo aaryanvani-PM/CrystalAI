@@ -1,10 +1,11 @@
 import express from 'express';
-import type { Request, Response } from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import dotenv from 'dotenv';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel, Type, type Schema } from '@google/genai';
+import { TEXT_BUDGET } from './src/types/infographic.ts';
 
 dotenv.config();
 
@@ -26,8 +27,717 @@ const ai = new GoogleGenAI({
   },
 });
 
-// Models to try in order of latency, reliability, and availability
-const MODELS_TO_TRY = ['gemini-2.5-flash', 'gemini-3.8-flash', 'gemini-3.1-flash-lite'];
+// Active models in order of quality, latency, and reliability
+const MODELS_TO_TRY = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'] as const;
+
+function getModelConfigExtras(model: string): Record<string, any> {
+  // gemini-4-hydrogen defaults to ThinkingLevel.HIGH; LOW keeps structured JSON fast and avoids 503 timeouts
+  if (model === 'gemini-4-hydrogen') {
+    return { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } };
+  }
+  return {};
+}
+
+function isRetryableGeminiError(err: any): boolean {
+  const status = err?.status ?? err?.code;
+  if (status === 503 || status === 429 || status === 500 || status === 502 || status === 504) {
+    return true;
+  }
+  if (err?.name === 'AbortError' || err?.name === 'TimeoutError') {
+    return true;
+  }
+  const msg = String(err?.message || '').toLowerCase();
+  return (
+    msg.includes('unavailable') ||
+    msg.includes('overloaded') ||
+    msg.includes('high demand') ||
+    msg.includes('temporarily') ||
+    msg.includes('timeout') ||
+    msg.includes('aborted') ||
+    msg.includes('fetch failed')
+  );
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function generateContentWithRetry(
+  model: string,
+  contents: string,
+  config: Record<string, any>,
+  maxRetries = 1,
+  timeoutMs = 12000
+) {
+  let lastErr: any;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      return await ai.models.generateContent({
+        model,
+        contents,
+        config: {
+          ...config,
+          ...getModelConfigExtras(model),
+          abortSignal: AbortSignal.timeout(timeoutMs),
+        },
+      });
+    } catch (err: any) {
+      lastErr = err;
+      if (!isRetryableGeminiError(err) || attempt === maxRetries) {
+        throw err;
+      }
+      const backoffMs = Math.min(2000, 500 * Math.pow(2, attempt)) + Math.floor(Math.random() * 200);
+      await sleep(backoffMs);
+    }
+  }
+  throw lastErr;
+}
+
+// ---------------- Strict Text Budget Schema & Post-Parse Repair ----------------
+
+const ANNOTATION_SCHEMA: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    pointIndex: { type: Type.INTEGER },
+    label: { type: Type.STRING, description: 'Short chart callout label' },
+    tag: { type: Type.STRING },
+    type: {
+      type: Type.STRING,
+      enum: ['anomaly', 'peak', 'trough', 'crossover', 'inflection', 'equilibrium', 'milestone', 'optimal', 'warning'],
+    },
+    explanation: {
+      type: Type.STRING,
+      description: 'Layer 3 dig-deeper callout explaining what causes this chart point and why it matters',
+    },
+    metricDelta: { type: Type.STRING },
+  },
+  required: ['pointIndex', 'label', 'explanation'],
+};
+
+const INSIGHT_HIGHLIGHT_SCHEMA: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    title: { type: Type.STRING },
+    text: {
+      type: Type.STRING,
+      description: 'Concrete takeaway tied directly to the visual data or mechanism',
+    },
+  },
+  required: ['title', 'text'],
+};
+
+const INFOGRAPHIC_RESPONSE_SCHEMA: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    title: {
+      type: Type.STRING,
+      description: 'Layer 1 glance title naming the exact topic',
+    },
+    subtitle: {
+      type: Type.STRING,
+      description: 'Layer 1 glance takeaway summarizing the core mechanism or finding in plain language',
+    },
+    cardType: {
+      type: Type.STRING,
+      enum: ['flow', 'stepper-pipeline', 'scenario-area', 'dynamic-slider-schedule'],
+    },
+    flowConfig: {
+      type: Type.OBJECT,
+      properties: {
+        layout: {
+          type: Type.STRING,
+          enum: ['linear', 'cycle', 'branch', 'hierarchy', 'cause-effect', 'timeline'],
+          description: 'Pick the layout that matches the concept shape, not its topic',
+        },
+        nodes: {
+          type: Type.ARRAY,
+          maxItems: String(TEXT_BUDGET.maxNodes),
+          description: `3 to ${TEXT_BUDGET.maxNodes} nodes`,
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              id: { type: Type.STRING },
+              label: {
+                type: Type.STRING,
+                description: 'Layer 1 glance: short, concrete node label',
+              },
+              icon: {
+                type: Type.STRING,
+                description: 'Lucide icon name in PascalCase (e.g. Sun, Droplets, DollarSign, GitBranch, Clock, Heart, Brain, Repeat)',
+              },
+              shortNote: {
+                type: Type.STRING,
+                description: 'Layer 1 glance: optional short stat, concrete value, or clarifying note',
+              },
+              group: {
+                type: Type.STRING,
+                description: "Optional group, phase, date, or branch tag (e.g. 'Causes', 'Day 1', 'Yes')",
+              },
+            },
+            required: ['id', 'label', 'icon'],
+          },
+        },
+        edges: {
+          type: Type.ARRAY,
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              from: { type: Type.STRING },
+              to: { type: Type.STRING },
+              verb: {
+                type: Type.STRING,
+                description: "Active verb-led edge label naming the concrete action (e.g. 'heats water', 'triggers cue', 'declines')",
+              },
+            },
+            required: ['from', 'to', 'verb'],
+          },
+        },
+        steps: {
+          type: Type.ARRAY,
+          maxItems: String(TEXT_BUDGET.maxSteps),
+          description: `At most ${TEXT_BUDGET.maxSteps} guided steps`,
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              stepNumber: { type: Type.INTEGER },
+              shortName: {
+                type: Type.STRING,
+                description: 'Short tab label for the step switcher',
+              },
+              description: {
+                type: Type.STRING,
+                description: 'Layer 2 read: 1-2 concrete plain-language sentences explaining what happens in this step',
+              },
+              activeNodeIds: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+              },
+              why: {
+                type: Type.STRING,
+                description: 'Layer 3 dig deeper: concrete explanation of why this step matters or how the cause works',
+              },
+              watchOut: {
+                type: Type.STRING,
+                description: 'Layer 3 dig deeper: optional concrete explanation of what can go wrong, trade-offs, or edge cases; omit if not relevant',
+              },
+            },
+            required: ['stepNumber', 'shortName', 'description', 'activeNodeIds', 'why'],
+          },
+        },
+      },
+      required: ['layout', 'nodes', 'edges', 'steps'],
+    },
+    switcherConfig: {
+      type: Type.OBJECT,
+      properties: {
+        switchLabel: { type: Type.STRING },
+        activeScenarioId: { type: Type.STRING },
+        scenarios: {
+          type: Type.ARRAY,
+          maxItems: '3',
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              id: { type: Type.STRING },
+              label: { type: Type.STRING },
+              metrics: {
+                type: Type.ARRAY,
+                maxItems: '3',
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    id: { type: Type.STRING },
+                    label: { type: Type.STRING },
+                    value: { type: Type.STRING },
+                    note: { type: Type.STRING },
+                  },
+                  required: ['id', 'label', 'value'],
+                },
+              },
+              chartData: {
+                type: Type.OBJECT,
+                properties: {
+                  labels: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  series: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        name: { type: Type.STRING },
+                        color: { type: Type.STRING },
+                        data: { type: Type.ARRAY, items: { type: Type.NUMBER } },
+                      },
+                      required: ['name', 'color', 'data'],
+                    },
+                  },
+                  annotations: {
+                    type: Type.ARRAY,
+                    maxItems: '3',
+                    items: ANNOTATION_SCHEMA,
+                  },
+                },
+                required: ['labels', 'series'],
+              },
+              insightHighlight: INSIGHT_HIGHLIGHT_SCHEMA,
+            },
+            required: ['id', 'label', 'metrics', 'chartData'],
+          },
+        },
+      },
+      required: ['switchLabel', 'activeScenarioId', 'scenarios'],
+    },
+    sliderConfig: {
+      type: Type.OBJECT,
+      properties: {
+        label: { type: Type.STRING },
+        min: { type: Type.NUMBER },
+        max: { type: Type.NUMBER },
+        step: { type: Type.NUMBER },
+        defaultValue: { type: Type.NUMBER },
+        unit: { type: Type.STRING },
+        labels: { type: Type.ARRAY, items: { type: Type.STRING } },
+        liftingBase: { type: Type.ARRAY, items: { type: Type.NUMBER } },
+        accentBase: { type: Type.ARRAY, items: { type: Type.NUMBER } },
+        seriesNames: {
+          type: Type.OBJECT,
+          properties: {
+            primaryBar: { type: Type.STRING },
+            primaryColor: { type: Type.STRING },
+            accentBar: { type: Type.STRING },
+            accentColor: { type: Type.STRING },
+            lineCurve: { type: Type.STRING },
+            lineColor: { type: Type.STRING },
+            unit: { type: Type.STRING },
+          },
+          required: ['primaryBar', 'accentBar', 'lineCurve'],
+        },
+        kpiLabels: {
+          type: Type.OBJECT,
+          properties: {
+            kpi1Label: { type: Type.STRING },
+            kpi1Unit: { type: Type.STRING },
+            kpi1Subtext: { type: Type.STRING },
+            kpi2Label: { type: Type.STRING },
+            kpi2Unit: { type: Type.STRING },
+            kpi2Subtext: { type: Type.STRING },
+            kpi3Label: { type: Type.STRING },
+            kpi3Subtext: { type: Type.STRING },
+            balanceThresholds: {
+              type: Type.OBJECT,
+              properties: {
+                low: { type: Type.STRING },
+                mid: { type: Type.STRING },
+                high: { type: Type.STRING },
+              },
+              required: ['low', 'mid', 'high'],
+            },
+          },
+          required: ['kpi1Label', 'kpi2Label', 'kpi3Label'],
+        },
+        annotations: {
+          type: Type.ARRAY,
+          maxItems: '3',
+          items: ANNOTATION_SCHEMA,
+        },
+      },
+      required: ['label', 'min', 'max', 'step', 'defaultValue', 'unit', 'labels', 'liftingBase'],
+    },
+    pipelineConfig: {
+      type: Type.OBJECT,
+      properties: {
+        currentStep: { type: Type.INTEGER },
+        nodes: {
+          type: Type.ARRAY,
+          maxItems: String(TEXT_BUDGET.maxNodes),
+          description: `At most ${TEXT_BUDGET.maxNodes} nodes`,
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              id: { type: Type.STRING },
+              label: {
+                type: Type.STRING,
+                description: 'Layer 1 glance: short, concrete node label',
+              },
+              subLabel: {
+                type: Type.STRING,
+                description: 'Concrete role or component detail',
+              },
+              tag: { type: Type.STRING },
+              metric: {
+                type: Type.STRING,
+                description: 'Layer 1 glance: short concrete stat or value alone with no prefix',
+              },
+              tier: {
+                type: Type.STRING,
+                enum: ['client', 'gateway', 'compute', 'cache', 'storage', 'event'],
+              },
+              activeInSteps: {
+                type: Type.ARRAY,
+                items: { type: Type.INTEGER },
+              },
+              technicalSpecs: {
+                type: Type.ARRAY,
+                maxItems: String(TEXT_BUDGET.maxChipsPerNode),
+                description: `Up to ${TEXT_BUDGET.maxChipsPerNode} concrete chips per node`,
+                items: { type: Type.STRING },
+              },
+            },
+            required: ['id', 'label', 'subLabel', 'activeInSteps'],
+          },
+        },
+        connections: {
+          type: Type.ARRAY,
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              from: { type: Type.STRING },
+              to: { type: Type.STRING },
+              label: {
+                type: Type.STRING,
+                description: "Active verb-led arrow label (e.g. 'sends location')",
+              },
+              style: { type: Type.STRING, enum: ['solid', 'dashed'] },
+            },
+            required: ['from', 'to', 'label'],
+          },
+        },
+        steps: {
+          type: Type.ARRAY,
+          maxItems: String(TEXT_BUDGET.maxSteps),
+          description: `At most ${TEXT_BUDGET.maxSteps} steps`,
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              stepNumber: { type: Type.INTEGER },
+              shortName: {
+                type: Type.STRING,
+                description: 'Short tab label for the step switcher',
+              },
+              stepTitle: {
+                type: Type.STRING,
+                description: 'Concrete step heading',
+              },
+              tag: { type: Type.STRING },
+              latency: { type: Type.STRING },
+              description: {
+                type: Type.STRING,
+                description: 'Layer 2 read: 1-2 concrete plain-language sentences explaining what happens in this step',
+              },
+              why: {
+                type: Type.STRING,
+                description: 'Layer 3 dig deeper: concrete explanation of why this step matters or how the cause works (always required)',
+              },
+              watchOut: {
+                type: Type.STRING,
+                description: 'Layer 3 dig deeper: optional concrete explanation of what can go wrong, trade-offs, or edge cases; omit if not relevant',
+              },
+              activeNodeId: { type: Type.STRING },
+              activeNodeIds: { type: Type.ARRAY, items: { type: Type.STRING } },
+            },
+            required: ['stepNumber', 'shortName', 'stepTitle', 'tag', 'description', 'why'],
+          },
+        },
+      },
+      required: ['nodes', 'connections', 'steps'],
+    },
+    insightHighlight: INSIGHT_HIGHLIGHT_SCHEMA,
+  },
+  required: ['title', 'subtitle', 'cardType'],
+};
+
+const REPAIR_RESPONSE_SCHEMA: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    repairs: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          path: { type: Type.STRING },
+          value: { type: Type.STRING },
+        },
+        required: ['path', 'value'],
+      },
+    },
+  },
+  required: ['repairs'],
+};
+
+function stripSchemaConstraints(schema: Schema): Schema {
+  const clone: Record<string, any> = {};
+  for (const [k, v] of Object.entries(schema)) {
+    if (k === 'maxLength' || k === 'maxItems') continue;
+    if (k === 'properties' && v && typeof v === 'object') {
+      clone[k] = Object.fromEntries(
+        Object.entries(v as Record<string, Schema>).map(([pk, pv]) => [pk, stripSchemaConstraints(pv)])
+      );
+    } else if (k === 'items' && v && typeof v === 'object') {
+      clone[k] = stripSchemaConstraints(v as Schema);
+    } else {
+      clone[k] = v;
+    }
+  }
+  return clone as Schema;
+}
+
+interface BudgetViolation {
+  path: string;
+  currentValue: string;
+  maxLength: number;
+  fieldKind: string;
+}
+
+const VALID_FLOW_LAYOUTS = new Set(['linear', 'cycle', 'branch', 'hierarchy', 'cause-effect', 'timeline']);
+
+function enforceStructuralCaps(data: any): void {
+  if (!data || typeof data !== 'object') return;
+  if (data.flowConfig) {
+    if (!VALID_FLOW_LAYOUTS.has(data.flowConfig.layout)) {
+      data.flowConfig.layout = 'linear';
+    }
+    if (Array.isArray(data.flowConfig.nodes)) {
+      data.flowConfig.nodes = data.flowConfig.nodes.slice(0, TEXT_BUDGET.maxNodes);
+      const validNodeIds = new Set(data.flowConfig.nodes.map((n: any) => n.id));
+      for (const node of data.flowConfig.nodes) {
+        if (typeof node.shortNote === 'string') {
+          node.shortNote = node.shortNote.replace(/^telemetry\s*:\s*/i, '').trim();
+          if (!node.shortNote) delete node.shortNote;
+        }
+        if (typeof node.group === 'string') {
+          node.group = node.group.trim();
+          if (!node.group) delete node.group;
+        }
+        if (!node.icon || typeof node.icon !== 'string') {
+          node.icon = 'CircleDot';
+        }
+      }
+      if (Array.isArray(data.flowConfig.edges)) {
+        data.flowConfig.edges = data.flowConfig.edges
+          .filter((e: any) => validNodeIds.has(e.from) && validNodeIds.has(e.to) && e.from !== e.to)
+          .map((e: any) => ({
+            from: e.from,
+            to: e.to,
+            verb: (typeof e.verb === 'string' && e.verb.trim()) || (typeof e.label === 'string' && e.label.trim()) || 'leads to',
+          }));
+      }
+      if (Array.isArray(data.flowConfig.steps)) {
+        data.flowConfig.steps = data.flowConfig.steps.slice(0, TEXT_BUDGET.maxSteps);
+        data.flowConfig.steps.forEach((st: any, idx: number) => {
+          if (!st.stepNumber) st.stepNumber = idx + 1;
+          if (!st.shortName || typeof st.shortName !== 'string' || !st.shortName.trim()) {
+            const fallbackNode = data.flowConfig.nodes[idx];
+            st.shortName = (fallbackNode?.group || `Step ${st.stepNumber}`).trim();
+          }
+          if (!Array.isArray(st.activeNodeIds)) {
+            const fallbackNode = data.flowConfig.nodes[idx] || data.flowConfig.nodes[0];
+            st.activeNodeIds = fallbackNode ? [fallbackNode.id] : [];
+          } else {
+            st.activeNodeIds = st.activeNodeIds.filter((id: string) => validNodeIds.has(id));
+            if (st.activeNodeIds.length === 0 && data.flowConfig.nodes[idx]) {
+              st.activeNodeIds = [data.flowConfig.nodes[idx].id];
+            }
+          }
+          if (typeof st.watchOut === 'string' && !st.watchOut.trim()) {
+            delete st.watchOut;
+          }
+        });
+      }
+    }
+  }
+  if (data.pipelineConfig) {
+    if (Array.isArray(data.pipelineConfig.nodes)) {
+      data.pipelineConfig.nodes = data.pipelineConfig.nodes.slice(0, TEXT_BUDGET.maxNodes);
+      const validNodeIds = new Set(data.pipelineConfig.nodes.map((n: any) => n.id));
+      for (const node of data.pipelineConfig.nodes) {
+        if (typeof node.metric === 'string') {
+          node.metric = node.metric.replace(/^telemetry\s*:\s*/i, '').trim();
+        }
+        if (Array.isArray(node.technicalSpecs)) {
+          node.technicalSpecs = node.technicalSpecs.slice(0, TEXT_BUDGET.maxChipsPerNode);
+        }
+      }
+      if (Array.isArray(data.pipelineConfig.connections)) {
+        data.pipelineConfig.connections = data.pipelineConfig.connections.filter(
+          (c: any) => validNodeIds.has(c.from) && validNodeIds.has(c.to)
+        );
+      }
+    }
+    if (Array.isArray(data.pipelineConfig.steps)) {
+      data.pipelineConfig.steps = data.pipelineConfig.steps.slice(0, TEXT_BUDGET.maxSteps);
+      data.pipelineConfig.steps.forEach((st: any, idx: number) => {
+        if (!st.stepNumber) st.stepNumber = idx + 1;
+        if (!st.shortName || typeof st.shortName !== 'string' || !st.shortName.trim()) {
+          st.shortName = (st.tag || `Step ${st.stepNumber}`).trim();
+        }
+        // Normalize legacy field names if present
+        if (!st.why && typeof st.architecturalRationale === 'string') {
+          st.why = st.architecturalRationale.trim();
+        }
+        if (!st.watchOut && typeof st.failureMode === 'string') {
+          st.watchOut = st.failureMode.trim();
+        }
+        if (typeof st.watchOut === 'string' && !st.watchOut.trim()) {
+          delete st.watchOut;
+        }
+        delete st.architecturalRationale;
+        delete st.failureMode;
+      });
+    }
+  }
+}
+
+function collectBudgetViolations(data: any): BudgetViolation[] {
+  const violations: BudgetViolation[] = [];
+  const check = (pathStr: string, val: unknown, maxLength: number, fieldKind: string) => {
+    if (typeof val === 'string' && val.trim().length > maxLength) {
+      violations.push({ path: pathStr, currentValue: val.trim(), maxLength, fieldKind });
+    }
+  };
+
+  if (!data || typeof data !== 'object') return violations;
+
+  check('title', data.title, TEXT_BUDGET.title, 'title');
+  check('subtitle', data.subtitle, TEXT_BUDGET.subtitle, 'subtitle');
+  check('insightHighlight.text', data.insightHighlight?.text, TEXT_BUDGET.whyText, 'why text');
+
+  if (Array.isArray(data.annotations)) {
+    data.annotations.forEach((ann: any, i: number) => {
+      check(`annotations[${i}].explanation`, ann?.explanation, TEXT_BUDGET.whyText, 'why text');
+    });
+  }
+
+  if (data.flowConfig) {
+    const nodes = Array.isArray(data.flowConfig.nodes) ? data.flowConfig.nodes : [];
+    nodes.forEach((node: any, i: number) => {
+      check(`flowConfig.nodes[${i}].label`, node?.label, TEXT_BUDGET.nodeLabel, 'node label');
+      check(`flowConfig.nodes[${i}].shortNote`, node?.shortNote, TEXT_BUDGET.nodeSubLabel, 'node shortNote');
+      check(`flowConfig.nodes[${i}].group`, node?.group, TEXT_BUDGET.nodeMetric, 'node group');
+    });
+
+    const edges = Array.isArray(data.flowConfig.edges) ? data.flowConfig.edges : [];
+    edges.forEach((edge: any, i: number) => {
+      check(`flowConfig.edges[${i}].verb`, edge?.verb, TEXT_BUDGET.edgeLabel, 'edge verb');
+    });
+
+    const steps = Array.isArray(data.flowConfig.steps) ? data.flowConfig.steps : [];
+    steps.forEach((st: any, i: number) => {
+      check(`flowConfig.steps[${i}].shortName`, st?.shortName, TEXT_BUDGET.stepShortName, 'step shortName');
+      check(`flowConfig.steps[${i}].description`, st?.description, TEXT_BUDGET.stepDescription, 'step description');
+      check(`flowConfig.steps[${i}].why`, st?.why, TEXT_BUDGET.whyText, 'why text');
+      check(`flowConfig.steps[${i}].watchOut`, st?.watchOut, TEXT_BUDGET.whyText, 'watchOut text');
+    });
+  }
+
+  if (data.pipelineConfig) {
+    const nodes = Array.isArray(data.pipelineConfig.nodes) ? data.pipelineConfig.nodes : [];
+    nodes.forEach((node: any, i: number) => {
+      check(`pipelineConfig.nodes[${i}].label`, node?.label, TEXT_BUDGET.nodeLabel, 'node label');
+      check(`pipelineConfig.nodes[${i}].subLabel`, node?.subLabel, TEXT_BUDGET.nodeSubLabel, 'node subLabel');
+      check(`pipelineConfig.nodes[${i}].metric`, node?.metric, TEXT_BUDGET.nodeMetric, 'node metric');
+    });
+
+    const connections = Array.isArray(data.pipelineConfig.connections) ? data.pipelineConfig.connections : [];
+    connections.forEach((conn: any, i: number) => {
+      check(`pipelineConfig.connections[${i}].label`, conn?.label, TEXT_BUDGET.edgeLabel, 'edge label (prefer verb)');
+    });
+
+    const steps = Array.isArray(data.pipelineConfig.steps) ? data.pipelineConfig.steps : [];
+    steps.forEach((st: any, i: number) => {
+      check(`pipelineConfig.steps[${i}].shortName`, st?.shortName, TEXT_BUDGET.stepShortName, 'step shortName');
+      check(`pipelineConfig.steps[${i}].stepTitle`, st?.stepTitle, TEXT_BUDGET.title, 'step title');
+      check(`pipelineConfig.steps[${i}].description`, st?.description, TEXT_BUDGET.stepDescription, 'step description');
+      check(`pipelineConfig.steps[${i}].why`, st?.why, TEXT_BUDGET.whyText, 'why text');
+      check(`pipelineConfig.steps[${i}].watchOut`, st?.watchOut, TEXT_BUDGET.whyText, 'watchOut text');
+    });
+  }
+
+  if (data.switcherConfig && Array.isArray(data.switcherConfig.scenarios)) {
+    data.switcherConfig.scenarios.forEach((sc: any, i: number) => {
+      check(`switcherConfig.scenarios[${i}].insightHighlight.text`, sc?.insightHighlight?.text, TEXT_BUDGET.whyText, 'why text');
+      if (Array.isArray(sc?.chartData?.annotations)) {
+        sc.chartData.annotations.forEach((ann: any, j: number) => {
+          check(`switcherConfig.scenarios[${i}].chartData.annotations[${j}].explanation`, ann?.explanation, TEXT_BUDGET.whyText, 'why text');
+        });
+      }
+    });
+  }
+
+  if (data.sliderConfig && Array.isArray(data.sliderConfig.annotations)) {
+    data.sliderConfig.annotations.forEach((ann: any, i: number) => {
+      check(`sliderConfig.annotations[${i}].explanation`, ann?.explanation, TEXT_BUDGET.whyText, 'why text');
+    });
+  }
+
+  return violations;
+}
+
+function setValueAtPath(target: any, pathStr: string, newValue: string): void {
+  const tokens: Array<string | number> = [];
+  const regex = /([^.[\]]+)|\[(\d+)\]/g;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(pathStr)) !== null) {
+    if (match[1] !== undefined) tokens.push(match[1]);
+    else if (match[2] !== undefined) tokens.push(Number(match[2]));
+  }
+  if (tokens.length === 0) return;
+
+  let curr = target;
+  for (let i = 0; i < tokens.length - 1; i++) {
+    const key = tokens[i];
+    if (curr == null || typeof curr !== 'object') return;
+    curr = curr[key];
+  }
+  const lastKey = tokens[tokens.length - 1];
+  if (curr != null && typeof curr === 'object' && lastKey in curr) {
+    curr[lastKey] = newValue;
+  }
+}
+
+async function runSingleBudgetRepairCall(
+  model: string,
+  data: any,
+  violations: BudgetViolation[]
+): Promise<void> {
+  if (violations.length === 0) return;
+
+  const repairPrompt = `Shorten ONLY these offending JSON fields so EVERY value fits strictly within its maxLength character limit.
+Rules:
+- Preserve exact meaning in plain, everyday words.
+- For edge labels, prefer active verbs (e.g. "sends location", "saves draft").
+- NEVER use ellipsis ("..." or "…").
+- Count characters carefully so value.length <= maxLength.
+
+Offending fields:
+${JSON.stringify(violations, null, 2)}`;
+
+  try {
+    const response = await generateContentWithRetry(
+      model,
+      repairPrompt,
+      {
+        systemInstruction: 'You are a terse visual editor. Shorten only the listed fields so every string strictly obeys its maxLength without using ellipsis.',
+        responseMimeType: 'application/json',
+        responseSchema: REPAIR_RESPONSE_SCHEMA,
+      },
+      0,
+      8000
+    );
+
+    const parsed = safeExtractJson(response.text || '');
+    if (parsed && Array.isArray(parsed.repairs)) {
+      for (const item of parsed.repairs) {
+        if (item && typeof item.path === 'string' && typeof item.value === 'string') {
+          const cleaned = item.value.replace(/(\.{3}|…)\s*$/g, '').trim();
+          if (cleaned) {
+            setValueAtPath(data, item.path, cleaned);
+          }
+        }
+      }
+    }
+  } catch (err: any) {
+    console.log('Single budget repair skipped:', err?.status || err?.message || err);
+  }
+}
 
 // Persistence storage directory
 const DATA_DIR = path.join(__dirname, '.data');
@@ -76,555 +786,174 @@ function safeExtractJson(raw: string): any {
   }
 }
 
-// Smart, domain-specific fallback generator when Gemini API is temporarily busy
-function generateSmartFallback(promptText: string, currentData: any) {
-  const p = (promptText || '').toLowerCase();
-
-  // 0. Instagram / System Design / Architecture / Distributed Systems
-  if (p.includes('instagram') || p.includes('system design') || p.includes('feed') || p.includes('fanout') || p.includes('architecture') || p.includes('microservice')) {
-    return {
-      id: currentData?.id || `infographic-${Date.now()}`,
-      title: 'Instagram Feed Generation & Fan-Out Architecture',
-      subtitle: 'High-throughput hybrid push/pull timeline materialization supporting 500M daily active users',
-      cardType: 'stepper-pipeline' as const,
-      pipelineConfig: {
-        currentStep: 1,
-        architectureTierLabels: ['Edge & CDN Tier', 'Gateway & Auth', 'Async Fanout Engine', 'In-Memory Cache', 'Sharded DB & Media'],
-        nodes: [
-          {
-            id: 'client',
-            label: 'Mobile Clients & CDN',
-            subLabel: 'Cloudflare Anycast & Edge Media Cache',
-            tag: 'EDGE TIER',
-            tier: 'client',
-            metric: '1.5B MAU / 500k req/s',
-            activeInSteps: [1, 5],
-            technicalSpecs: ['HTTP/3 QUIC Protocol', 'Edge Image WebP Cache', 'Anycast Geo-Routing'],
-          },
-          {
-            id: 'gateway',
-            label: 'Envoy API Gateway',
-            subLabel: 'Rate Limiter & OAuth2 Token Auth',
-            tag: 'GATEWAY',
-            tier: 'gateway',
-            metric: 'P99 < 2ms / 40 Gbps',
-            activeInSteps: [1, 2],
-            technicalSpecs: ['Token Bucket Rate Limiting', 'TLS 1.3 Termination', 'Distributed Tracing Header'],
-          },
-          {
-            id: 'fanout',
-            label: 'Hybrid Fan-Out Engine',
-            subLabel: 'Selective Push/Pull Async Worker',
-            tag: 'ASYNC ENGINE',
-            tier: 'compute',
-            metric: '350k posts/sec fanout',
-            activeInSteps: [2, 3],
-            technicalSpecs: ['Go / gRPC Microservice', 'Kafka Partitioned Topics', 'Celebrity Threshold: 25k followers'],
-          },
-          {
-            id: 'cache',
-            label: 'Redis Feed Cache Cluster',
-            subLabel: 'Sorted Sets (ZSET) by Timestamp',
-            tag: 'IN-MEMORY',
-            tier: 'cache',
-            metric: 'P99 < 4ms / 800M Feeds',
-            activeInSteps: [4, 5],
-            technicalSpecs: ['Redis Cluster 128 Shards', 'Sliding Window LRU Eviction', 'Pre-computed User Timelines'],
-          },
-          {
-            id: 'storage',
-            label: 'PostgreSQL Shards & S3',
-            subLabel: 'Media Bucket & Sharded Metadata',
-            tag: 'PERSISTENCE',
-            tier: 'storage',
-            metric: '99.999% SLA / 15 PB',
-            activeInSteps: [1, 3],
-            technicalSpecs: ['Hash Sharded by UserID', 'Master-Replica Replication', 'S3 Multi-Region Media Store'],
-          },
-        ],
-        connections: [
-          { from: 'client', to: 'gateway', label: 'HTTPS / GraphQL', protocol: 'GraphQL' },
-          { from: 'gateway', to: 'fanout', label: 'gRPC Stream', protocol: 'gRPC' },
-          { from: 'fanout', to: 'cache', label: 'TCP Redis RESP', protocol: 'Redis RESP' },
-          { from: 'fanout', to: 'storage', label: 'Sharded SQL', protocol: 'PostgreSQL' },
-          { from: 'cache', to: 'client', label: 'Direct Feed Read', protocol: 'Cached Feed' },
-        ],
-        steps: [
-          {
-            stepNumber: 1,
-            stepTitle: 'Step 1: User Post Ingestion & S3 Upload',
-            tag: 'INGESTION',
-            latency: 'P99: 45ms',
-            description: 'Client uploads photo/video directly to Amazon S3 via pre-signed URL. Post metadata (author, caption, timestamp, media URL) is written to the corresponding PostgreSQL user shard.',
-            architecturalRationale: 'Direct-to-S3 bypasses web servers, preventing multi-megabyte media payloads from saturating backend app connections.',
-            failureMode: 'If client network drops during upload, S3 multipart chunk resume recovers progress without restarting.',
-            activeNodeId: 'client',
-          },
-          {
-            stepNumber: 2,
-            stepTitle: 'Step 2: Kafka Asynchronous Event Broadcast',
-            tag: 'EVENT STREAM',
-            latency: 'P99: 8ms',
-            description: 'The API Gateway acknowledges the client and pushes a "NewPostCreated" event into Apache Kafka partitioned by author ID, immediately freeing up the client response loop.',
-            architecturalRationale: 'Asynchronous event streaming completely decouples post ingestion from the expensive fan-out calculation across millions of follower feeds.',
-            failureMode: 'Kafka log replication across 3 availability zones ensures zero message loss even if broker nodes crash.',
-            activeNodeId: 'gateway',
-          },
-          {
-            stepNumber: 3,
-            stepTitle: 'Step 3: Hybrid Fan-Out Decision (Push vs Pull)',
-            tag: 'FANOUT LOGIC',
-            latency: 'P99: 85ms',
-            description: 'Workers evaluate follower count. For regular users (<25k followers), post IDs are actively pushed into all followers Redis timelines (Push Model). For high-profile celebrities (>25k followers), posts remain in author storage and are pulled dynamically upon follower login (Pull Model).',
-            architecturalRationale: 'Celebrities with 50M+ followers would cause a 50,000,000 Redis write spike per post (the "Justin Bieber problem"). Hybrid fan-out eliminates write amplification while preserving sub-second timeline freshness.',
-            failureMode: 'Fallback worker queue absorbs burst spikes using exponential backoff without dropping timeline write events.',
-            activeNodeId: 'fanout',
-          },
-          {
-            stepNumber: 4,
-            stepTitle: 'Step 4: Redis Cluster Materialization',
-            tag: 'CACHE INGEST',
-            latency: 'P99: 3.5ms',
-            description: 'For pushed posts, consumer workers append the post ID to each follower Redis Sorted Set (ZSET), indexed by millisecond timestamp. Only the latest 800 post IDs are retained per active user.',
-            architecturalRationale: 'Pre-materializing user timelines in memory turns complex relational joins into O(log N) in-memory range queries during user feed loads.',
-            failureMode: 'Sliding LRU eviction removes stale feeds of inactive users, freeing up 60% of cluster RAM.',
-            activeNodeId: 'cache',
-          },
-          {
-            stepNumber: 5,
-            stepTitle: 'Step 5: Instant Chronological Timeline Delivery',
-            tag: 'DELIVERY',
-            latency: 'P99: 14ms',
-            description: 'When the user launches Instagram, the client requests the home feed. The gateway queries Redis ZREVRANGEBYSCORE, merges celebrity posts on the fly, hydrates post metadata from edge cache, and delivers the 60 FPS feed.',
-            architecturalRationale: 'Separating post IDs from heavy media data allows the feed index to load in 14ms, while CDN delivers images asynchronously.',
-            failureMode: 'If a Redis shard is temporarily unreachable, the gateway falls back to reading read-replica PostgreSQL shards with a 50ms timeout.',
-            activeNodeId: 'cache',
-          },
-        ],
-      },
-      originalPrompt: promptText || '',
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-    };
-  }
-
-  // 1. SaaS / Churn / Enterprise / Subscriptions
-  if (p.includes('saas') || p.includes('churn') || p.includes('mrr') || p.includes('arr') || p.includes('nrr') || p.includes('pricing') || p.includes('subscription')) {
-    return {
-      id: currentData?.id || `infographic-${Date.now()}`,
-      title: 'SaaS Contract Models & Cohort Expansion',
-      subtitle: 'Cumulative Net Revenue Retention (% NRR) vs Churn Erosion over a 24-month horizon',
-      cardType: 'scenario-area' as const,
-      switcherConfig: {
-        switchLabel: 'Contract Commitment Model:',
-        activeScenarioId: 'annual-commit',
-        scenarios: [
-          {
-            id: 'annual-commit',
-            label: 'Annual Upfront Commitment (-18% Pricing)',
-            metrics: [
-              { id: 'sm1', label: 'Net Revenue Retention', value: '128%', note: 'Compounding net expansion' },
-              { id: 'sm2', label: 'Annual Logo Churn', value: '4.2%', note: 'Executive multi-seat buy-in' },
-              { id: 'sm3', label: 'LTV to CAC Ratio', value: '7.2x', note: 'Payback achieved in month 5' },
-            ],
-            chartData: {
-              labels: ['M1', 'M3', 'M6', 'M9', 'M12', 'M15', 'M18', 'M21', 'M24'],
-              series: [
-                { name: 'Revenue Expansion (%)', color: '#34d399', data: [100, 102, 108, 114, 122, 128, 134, 140, 148] },
-                { name: 'Churn Erosion (%)', color: '#f87171', data: [0, 1, 2, 3, 4, 5, 6, 6, 7] },
-              ],
-            },
-            insightHighlight: {
-              title: 'Expansion Compounding Effect:',
-              text: 'Annual upfront commitments eliminate the high month-3 churn dropoff, allowing seat expansions and feature add-ons to compound NRR well beyond 128% by year two.',
-            },
-          },
-          {
-            id: 'monthly-cancel',
-            label: 'Monthly Rolling Subscriptions',
-            metrics: [
-              { id: 'sm1_m', label: 'Net Revenue Retention', value: '88%', note: 'Net contraction from churn friction' },
-              { id: 'sm2_m', label: 'Annual Logo Churn', value: '28.5%', note: 'High self-serve trial fatigue' },
-              { id: 'sm3_m', label: 'LTV to CAC Ratio', value: '2.4x', note: 'Payback extended to 14 months' },
-            ],
-            chartData: {
-              labels: ['M1', 'M3', 'M6', 'M9', 'M12', 'M15', 'M18', 'M21', 'M24'],
-              series: [
-                { name: 'Revenue Expansion (%)', color: '#34d399', data: [100, 92, 85, 78, 72, 67, 62, 58, 54] },
-                { name: 'Churn Erosion (%)', color: '#f87171', data: [0, 8, 15, 22, 28, 33, 38, 42, 46] },
-              ],
-            },
-            insightHighlight: {
-              title: 'Churn Treadmill Bottleneck:',
-              text: 'Monthly billing subjects every renewal to casual cancellation, wiping out 46% of cohort gross margins and requiring continuous acquisition spend to stay flat.',
-            },
-          },
-        ],
-      },
-      originalPrompt: promptText || '',
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-    };
-  }
-
-  // 2. Renewable Grid / Energy / Battery / Solar / Wind
-  if (p.includes('grid') || p.includes('energy') || p.includes('battery') || p.includes('solar') || p.includes('wind') || p.includes('storage') || p.includes('dispatch') || p.includes('power')) {
-    return {
-      id: currentData?.id || `infographic-${Date.now()}`,
-      title: 'Renewable Grid Storage Dispatch & Curtailment',
-      subtitle: '7-Day Solar and Wind Balancing with Dynamic Lithium-Ion Battery Reserve Allocation',
-      cardType: 'dynamic-slider-schedule' as const,
-      sliderConfig: {
-        label: 'Battery Storage Reserve Dispatch Capacity',
-        min: 1,
-        max: 7,
-        step: 1,
-        defaultValue: 4,
-        unit: 'GWh Peak Capacity',
-        labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
-        liftingBase: [88, 92, 90, 65, 84, 78, 60],
-        accentBase: [25, 25, 20, 35, 25, 30, 20],
-        metricFormulas: { cnsBase: 557, fatOxBase: 42 },
-        seriesNames: {
-          primaryBar: 'Solar & Wind Generation',
-          primaryColor: '#38bdf8',
-          accentBar: 'Battery Storage Dispatch',
-          accentColor: '#34d399',
-          lineCurve: 'Grid Reliability & Reserve Margin',
-          lineColor: '#facc15',
-          unit: 'GWh',
-        },
-        kpiLabels: {
-          kpi1Label: 'Weekly Clean Energy Dispatch',
-          kpi1Unit: 'GWh',
-          kpi1Subtext: 'Solar/Wind base + battery storage buffer',
-          kpi2Label: 'Peak Curtailment Mitigated',
-          kpi2Unit: 'GWh',
-          kpi2Subtext: 'Excess daytime renewable peak absorbed',
-          kpi3Label: 'Grid Reliability Margin',
-          kpi3Subtext: 'Frequency regulation & backup resilience',
-          balanceThresholds: {
-            low: 'Curtailment Risk / Under-Buffered',
-            mid: 'Optimal Storage Dispatch',
-            high: 'Peaker Redundancy / Peak Reserve',
-          },
-        },
-      },
-      currentSliderValue: 4,
-      originalPrompt: promptText || '',
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-    };
-  }
-
-  // 3. AI / Hardware / Latency / Models / Inference
-  if (p.includes('ai') || p.includes('npu') || p.includes('gpu') || p.includes('latency') || p.includes('inference') || p.includes('token') || p.includes('llm')) {
-    return {
-      id: currentData?.id || `infographic-${Date.now()}`,
-      title: 'Edge On-Device NPU vs Cloud API Inference',
-      subtitle: 'End-to-end token latency (ms) and operational availability under intermittent connectivity',
-      cardType: 'scenario-area' as const,
-      switcherConfig: {
-        switchLabel: 'Inference Architecture:',
-        activeScenarioId: 'edge-npu',
-        scenarios: [
-          {
-            id: 'edge-npu',
-            label: 'Local Quantized NPU (Int4 Acceleration)',
-            metrics: [
-              { id: 'em1', label: 'P95 Response Latency', value: '38ms', note: 'Instant local inference loop' },
-              { id: 'em2', label: 'Cloud Infrastructure Cost', value: '$0.00', note: 'Client-device compute offload' },
-              { id: 'em3', label: 'Offline Availability', value: '100%', note: 'Zero network dependency' },
-            ],
-            chartData: {
-              labels: ['0KB', '10KB', '50KB', '100KB', '250KB', '500KB', '1MB'],
-              series: [
-                { name: 'Local Processing Time (ms)', color: '#38bdf8', data: [15, 22, 35, 48, 65, 85, 110] },
-                { name: 'Network Roundtrip (ms)', color: '#a78bfa', data: [0, 0, 0, 0, 0, 0, 0] },
-              ],
-            },
-            insightHighlight: {
-              title: 'Deterministic Edge Superiority:',
-              text: 'Quantized neural network execution on modern silicon achieves sub-40ms interactions while completely eliminating per-token server costs and cellular drops.',
-            },
-          },
-          {
-            id: 'cloud-api',
-            label: 'Centralized Cloud Serverless Cluster',
-            metrics: [
-              { id: 'em1_c', label: 'P95 Response Latency', value: '640ms', note: 'Network handshake & queue time' },
-              { id: 'em2_c', label: 'Cloud Infrastructure Cost', value: '$4,850/mo', note: 'GPU container lease burn' },
-              { id: 'em3_c', label: 'Offline Availability', value: '0%', note: 'Total dependency on cellular link' },
-            ],
-            chartData: {
-              labels: ['0KB', '10KB', '50KB', '100KB', '250KB', '500KB', '1MB'],
-              series: [
-                { name: 'Local Processing Time (ms)', color: '#38bdf8', data: [5, 8, 12, 18, 25, 34, 45] },
-                { name: 'Network Roundtrip (ms)', color: '#a78bfa', data: [180, 240, 310, 420, 560, 720, 940] },
-              ],
-            },
-            insightHighlight: {
-              title: 'The Network Handshake Tax:',
-              text: 'While cloud clusters boast high raw compute power, TLS handshakes, queue depth, and mobile radio wake times add 400ms+ of user-facing lag.',
-            },
-          },
-        ],
-      },
-      originalPrompt: promptText || '',
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-    };
-  }
-
-  // 4. Fitness / Cardio / Workout (Only if explicitly requested)
-  if (p.includes('cardio') || p.includes('workout') || p.includes('lift') || p.includes('glycogen') || p.includes('fat burn') || p.includes('elliptical')) {
-    return {
-      id: currentData?.id || `infographic-${Date.now()}`,
-      title: 'Cardio Timing & Substrate Utilization',
-      subtitle: 'Energy source ratio (% Fat vs % Glycogen) over a 75-minute exercise timeline',
-      cardType: 'scenario-area' as const,
-      switcherConfig: {
-        switchLabel: 'Workout Sequence:',
-        activeScenarioId: 'post-workout',
-        scenarios: [
-          {
-            id: 'post-workout',
-            label: 'Elliptical After Lift (Post-Workout)',
-            metrics: [
-              { id: 'm1', label: 'Cardio Fat Burn Ratio', value: '95%', note: 'Pure fat oxidation during cardio' },
-              { id: 'm2', label: 'Cardio Glycogen Fuel', value: '5%', note: 'Minimal glucose dependency' },
-              { id: 'm3', label: 'Lifting Energy Availability', value: '100%', note: 'Fresh glycogen for heavy lifts' },
-            ],
-            chartData: {
-              labels: ['0m', '5m', '10m', '15m', '20m', '25m', '30m', '35m', '40m', '45m', '50m', '55m', '60m', '65m', '70m', '75m'],
-              series: [
-                { name: 'Glycogen Burn (%)', color: '#60a5fa', data: [80, 72, 63, 52, 42, 32, 22, 15, 10, 6, 4, 3, 3, 2, 1, 1] },
-                { name: 'Fat Oxidation (%)', color: '#eab308', data: [20, 28, 37, 48, 58, 68, 78, 85, 90, 94, 96, 97, 97, 98, 99, 99] },
-              ],
-            },
-            insightHighlight: {
-              title: 'Metabolic Superiority:',
-              text: 'Lifting first depletes muscle glycogen stores over 60 minutes. Transitioning immediately to 15 minutes of low-intensity cardio forces the body to oxidize ~95% pure fat.',
-            },
-          },
-          {
-            id: 'pre-workout',
-            label: 'Elliptical Before Lift (Pre-Workout)',
-            metrics: [
-              { id: 'm1_pre', label: 'Cardio Fat Burn Ratio', value: '35%', note: 'Sub-optimal fat oxidation' },
-              { id: 'm2_pre', label: 'Cardio Glycogen Fuel', value: '65%', note: 'Prematurely burns lifting fuel' },
-              { id: 'm3_pre', label: 'Lifting Energy Availability', value: '45%', note: 'Compromised strength and power output' },
-            ],
-            chartData: {
-              labels: ['0m', '5m', '10m', '15m', '20m', '25m', '30m', '35m', '40m', '45m', '50m', '55m', '60m', '65m', '70m', '75m'],
-              series: [
-                { name: 'Glycogen Burn (%)', color: '#60a5fa', data: [85, 82, 79, 75, 71, 68, 65, 62, 58, 55, 52, 50, 48, 45, 42, 40] },
-                { name: 'Fat Oxidation (%)', color: '#eab308', data: [15, 18, 21, 25, 29, 32, 35, 38, 42, 45, 48, 50, 52, 55, 58, 60] },
-              ],
-            },
-            insightHighlight: {
-              title: 'Glycogen Depletion Penalty:',
-              text: 'Cardio prior to resistance training drains fast-twitch glycogen reserves, causing early central nervous system fatigue.',
-            },
-          },
-        ],
-      },
-      originalPrompt: promptText || '',
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-    };
-  }
-
-  // 5. Default General Domain-Neutral Archetype (NEVER mentions fat oxidation or cardio!)
-  const topicTitle = promptText ? promptText.slice(0, 45).trim() : 'Comparative Data Analysis';
-  return {
-    id: currentData?.id || `infographic-${Date.now()}`,
-    title: topicTitle,
-    subtitle: 'Comparative throughput optimization and system efficiency under dynamic constraints',
-    cardType: 'scenario-area' as const,
-    switcherConfig: {
-      switchLabel: 'Operational Strategy:',
-      activeScenarioId: 'strategy-optimal',
-      scenarios: [
-        {
-          id: 'strategy-optimal',
-          label: 'Optimized Framework (Target Architecture)',
-          metrics: [
-            { id: 'm1', label: 'Net Efficiency Gain', value: '94.2%', note: 'Peak throughput efficiency' },
-            { id: 'm2', label: 'System Overhead / Loss', value: '5.8%', note: 'Friction minimized via pipelining' },
-            { id: 'm3', label: 'Operational Uptime', value: '99.9%', note: 'Redundant automated recovery' },
-          ],
-          chartData: {
-            labels: ['0m', '15m', '30m', '45m', '60m', '75m', '90m'],
-            series: [
-              { name: 'Output Performance (%)', color: '#34d399', data: [78, 86, 92, 95, 97, 98, 99] },
-              { name: 'Resource Overhead (%)', color: '#f87171', data: [22, 14, 8, 5, 3, 2, 1] },
-            ],
-          },
-          insightHighlight: {
-            title: 'Strategic Architecture Advantage:',
-            text: 'Decoupling bottleneck workloads and adopting deterministic execution eliminates latency spikes, sustaining over 94% net operational efficiency across peak intervals.',
-          },
-        },
-        {
-          id: 'strategy-baseline',
-          label: 'Legacy / Unstructured Baseline',
-          metrics: [
-            { id: 'm1_b', label: 'Net Efficiency Gain', value: '48.5%', note: 'Sub-optimal resource utilization' },
-            { id: 'm2_b', label: 'System Overhead / Loss', value: '51.5%', note: 'Severe contention and queue delay' },
-            { id: 'm3_b', label: 'Operational Uptime', value: '94.0%', note: 'Prone to cascade failures' },
-          ],
-          chartData: {
-            labels: ['0m', '15m', '30m', '45m', '60m', '75m', '90m'],
-            series: [
-              { name: 'Output Performance (%)', color: '#34d399', data: [70, 62, 55, 48, 44, 42, 40] },
-              { name: 'Resource Overhead (%)', color: '#f87171', data: [30, 38, 45, 52, 56, 58, 60] },
-            ],
-          },
-          insightHighlight: {
-            title: 'Baseline Contention Penalty:',
-            text: 'Unstructured execution results in cascading queue contention, cutting throughput by more than half under sustained demand.',
-          },
-        },
-      ],
-    },
-    originalPrompt: promptText || '',
-    createdAt: Date.now(),
-    updatedAt: Date.now(),
-  };
-}
-
 // ---------------- API Routes ----------------
 
 app.post('/api/infographic/generate', async (req: Request, res: Response): Promise<void> => {
-  const { prompt, currentData, editInstruction } = req.body;
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+  const { prompt, currentData, editInstruction } = req.body || {};
 
   if (!prompt && !editInstruction) {
     res.status(400).json({ error: 'Prompt or edit instruction is required' });
     return;
   }
 
+  const writingPrinciples = `VISUAL & WRITING PRINCIPLES (follow strictly across every schema field):
+1. Combine precise text with visuals: never remove useful explanation, but never show it all at once. Let structure (nodes, arrows, order, grouping, color) carry relationships while layered text carries concrete meaning.
+2. Attach every sentence to a specific element: every sentence must be attached to a specific node, step, stat, or chart point. No standalone paragraphs.
+3. Precise = specific and concrete: name the actual thing, actor, mechanism, or cause. Banned vague filler: never write "optimizes", "leverages", "represents a baseline", "plays a key role", or similar empty phrasing.
+4. Plain language, one idea per sentence: write clearly and explain any jargon in-line the first time it appears (e.g. "escrow (a neutral account holding funds until closing)").
+5. Three layers (mapped to the existing schema fields):
+   - Layer 1 — Glance: title, subtitle (clear takeaway), stats/metrics (shortNote, metric, scenario metrics — output the concrete value alone with no "Telemetry:" prefix), short node labels, active verb labels on arrows ('sends location', 'converts to sugar', 'declines'), and short step tab names (shortName).
+   - Layer 2 — Read: 1–2 concrete sentences per step in step.description, directly explaining what happens on the highlighted node(s).
+   - Layer 3 — Dig deeper: step.why (always filled — why this step matters or what causes it), step.watchOut (optional — what can go wrong, pitfalls, or trade-offs; omit if not relevant), and chart point callouts (annotations[].explanation, insightHighlight.text).
+6. Structural bounds: up to ${TEXT_BUDGET.maxNodes} nodes, up to ${TEXT_BUDGET.maxSteps} steps, up to ${TEXT_BUDGET.maxChipsPerNode} chips (technicalSpecs) per node. Never truncate sentences with ellipsis ("..." or "…").`;
+
+  const depthAndFocusRules = `STRUCTURAL DEPTH & FOCUS RULES (mandatory for every workflow / "how does X work" prompt):
+1. FOCUS RULE: Identify the core mechanism the user is asking about (the verb in "how X does Y"). That mechanism MUST be decomposed into 2-4 of its own nodes (NEVER collapse the core mechanism into a single box). Supporting context (apps, user input, storage) gets at most 1 node each.
+2. NODE COUNT: Use 5-7 nodes for "how does X work" questions; use fewer only for genuinely simple concepts.
+3. COMPLETE THE LOOP: The flow MUST reach a clear user-visible outcome node (e.g. rider sees driver en route, buyer gets keys & pays monthly, immune memory blocks future infection). Draw a loop-back edge ONLY when a step genuinely retries or repeats (e.g. driver declines -> back to ranking, labelled "declines", or underwriting requests more docs -> back to review) — do not force an artificial loop-back edge out of the final outcome on a one-way process.
+4. KEY BRANCH: Include at most ONE branch for the most important "what if" (failure, rejection, decline, or edge case).
+5. LAYERED DETAIL: Keep node labels and arrow verbs glanceable while putting 1–2 concrete sentences in each step description and deeper causes/risks in "why" and "watchOut".
+
+Example of intended depth for "how Uber matches drivers":
+Rider requests -> Find nearby drivers (map cells) -> Rank by ETA -> Batch & assign -> Driver accepts? (declines -> loops to Rank) -> Rider sees driver en route.`;
+
   let userPrompt = '';
   if (editInstruction && currentData) {
-    userPrompt = `You are updating this existing minimalist infographic based on the user's refinement:
+    userPrompt = `${writingPrinciples}
+
+Update this existing visual workflow based on the user's refinement:
 Current Infographic:
 ${JSON.stringify(currentData, null, 2)}
 
 Refinement Request:
 "${editInstruction}"
 
-Return valid JSON with updated title, subtitle, cardType, and configs. Match the user's domain strictly.`;
+${depthAndFocusRules}
+
+Return valid JSON keeping the existing schema fields and matching the user's exact domain.`;
   } else {
-    userPrompt = `User Prompt:
+    userPrompt = `${writingPrinciples}
+
+User Prompt:
 "${prompt}"
 
-Design an authentic, minimalist Gemini interactive infographic card matching these design requirements:
-1. Color Discipline: Saturated/contrasting colors are reserved STRICTLY inside the chart/graph for bifurcations (e.g. emerald mint #34d399, soft coral #f87171, cyan #38bdf8, amber yellow #facc15, soft purple #a78bfa). Backgrounds and containers are matte dark (#161619).
-2. CRITICAL DOMAIN SPECIFICITY:
-   - Your metrics, series names, labels, and insights MUST 100% MATCH THE DOMAIN OF THE USER'S PROMPT.
-   - For SaaS/Business: use metrics like Net Revenue Retention, Logo Churn, LTV:CAC, MRR, ARR, Payback Period. Series names: Revenue Expansion vs Churn Erosion.
-   - For Clean Energy/Grid: use MWh/GWh, Solar & Wind Generation, Battery Dispatch, Grid Reliability Margin, Curtailment.
-   - For AI/Hardware: use P95 Latency (ms), Token Cost, Cloud GPU vs Edge NPU, Offline Availability.
-   - For Software/DevOps: use Deployment Frequency, Blast Radius, Rollback MTTR, Error Rate (%).
-   - For Fitness/Cardio (ONLY if the prompt is explicitly about workouts/fitness): use Glycogen Burn, Fat Oxidation, Heart Rate. NEVER use Fat or Glycogen or Lifting for any non-fitness prompt!
-3. Choose the best cardType:
-   - 'scenario-area': If comparing two conditions, phases, models, or architectures (e.g. Annual vs Monthly, Edge NPU vs Cloud, Canary vs Blue-Green).
-     Provide switcherConfig with:
-       switchLabel (e.g. "Contract Model:" or "Deployment Strategy:" or "Routing Architecture:")
-       activeScenarioId (e.g. "scenario-a")
-       scenarios: Array of 2 scenarios, each with:
-         id, label
-         metrics: 3 items, each { id, label, value (e.g. "128%"), note (italicized note) }
-         chartData: {
-           labels: ["M1", "M3", "M6", "M9", "M12", "M18", "M24"],
-           series: [{ name: "Metric Series 1", color: "#34d399", data: [...] }, { name: "Metric Series 2", color: "#f87171", data: [...] }],
-           annotations: [
-             { pointIndex: 2, label: "Critical Crossover / Anomaly", tag: "CROSSOVER" | "ANOMALY" | "PEAK", type: "crossover" | "anomaly" | "peak", explanation: "Context-aware explanation of why this point matters", metricDelta: "+15%" }
-           ]
-         }
-         insightHighlight: { title: "Key Analytical Finding:", text: "Concise causal explanation." }
-   - 'dynamic-slider-schedule': If there is an adjustable frequency, capacity, slider reserve, or variable schedule (e.g. Battery Storage GWh, Weekly Cardio Days, Cloud Cluster Nodes).
-     Provide sliderConfig with:
-       label (e.g. "Battery Storage Reserve Dispatch Capacity" or "Dynamic Frequency Slider")
-       min: 1, max: 7, step: 1, defaultValue: 4, unit: "GWh" (or "Days", "Nodes", "Hours")
-       labels: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-       liftingBase: [88, 92, 90, 65, 84, 78, 60] (primary baseline array)
-       accentBase: [25, 25, 20, 35, 25, 30, 20] (accent dynamic allocation array)
-       seriesNames: { primaryBar: "Primary Baseline", primaryColor: "#38bdf8", accentBar: "Dynamic Allocation", accentColor: "#34d399", lineCurve: "System Reliability Margin", lineColor: "#facc15", unit: "GWh" }
-       kpiLabels: { kpi1Label: "Weekly Total Dispatch", kpi1Unit: "GWh", kpi1Subtext: "Baseline + dynamic reserve", kpi2Label: "Peak Mitigated", kpi2Unit: "GWh", kpi2Subtext: "Curtailment avoided", kpi3Label: "System Stability", kpi3Subtext: "Operating reserve margin" }
-       annotations: [
-         { pointIndex: 2, label: "Peak Generation Surge", tag: "PEAK SURGE", type: "peak", explanation: "Clear contextual reason for this anomaly or threshold", metricDelta: "82 GWh" }
-       ]
-   - 'stepper-pipeline': If explaining a system architecture, distributed engineering flow, microservice topology, or multi-step lifecycle (e.g. Instagram system design, Uber dispatch, RAG pipeline, Payment settlement).
-     Provide pipelineConfig with:
-       architectureTierLabels: Array of 3 to 5 tier names (e.g. ["Edge & CDN", "Gateway & Auth", "Async Fanout Engine", "In-Memory Cache", "Sharded DB & Media"])
-       nodes: Array of 4 to 6 architecture nodes, each with:
-         id: string (e.g. "client", "gateway", "fanout", "cache", "storage")
-         label: string (e.g. "Mobile Clients & CDN", "Envoy API Gateway", "Hybrid Fan-Out Engine", "Redis Feed Cache", "PostgreSQL Shards")
-         subLabel: string (e.g. "Cloudflare Anycast", "Rate Limiter & OAuth2", "Kafka Async Workers", "Sorted Sets (ZSET)", "Hash-Sharded DB")
-         tag: string (e.g. "EDGE TIER", "GATEWAY", "ASYNC COMPUTE", "IN-MEMORY", "PERSISTENCE")
-         metric: string (e.g. "1.5B MAU", "P99 < 2ms", "350k ops/s", "P99 < 4ms", "99.999% SLA")
-         tier: "client" | "gateway" | "compute" | "cache" | "storage" | "event"
-         activeInSteps: Array of step numbers (e.g. [1, 5], [1, 2], [2, 3], [4, 5], [1, 3])
-         technicalSpecs: Array of 3 concise bullet strings (e.g. ["HTTP/3 QUIC Protocol", "Sliding Window LRU", "Multi-Region Replication"])
-       connections: Array of connections between nodes, each with:
-         from: node id, to: node id, label: string (e.g. "HTTPS / GraphQL", "gRPC Stream", "TCP Redis RESP", "Sharded SQL"), protocol: string
-       steps: Array of 4 to 5 steps, each with:
-         stepNumber: 1,
-         stepTitle: "Step 1: Ingestion & Upload",
-         tag: "INGESTION",
-         latency: "P99: 45ms",
-         description: "Concise architectural explanation of what happens at this stage. Avoid vague unformatted text.",
-         architecturalRationale: "Why this design choice was made (e.g. Eliminates write amplification for celebrity accounts).",
-         failureMode: "Fallback resilience strategy (e.g. In-memory queue absorbs burst spikes without dropping events).",
-         activeNodeId: "client"
+${depthAndFocusRules}
 
-4. DYNAMIC HOVER CALLOUT ANNOTATIONS:
-   Always include 2-3 key annotations on critical points (anomalies, crossovers, peaks, troughs, inflection points) with crisp context-aware explanations.
+Choose the single best cardType for the user's prompt:
+1. 'flow' (DEFAULT for ALL general concepts, "how does X work" questions, product mechanics like "how Uber matches drivers", finance like "how does a mortgage work", biology/health like "how do vaccines work", habits, decisions, breakdowns, history, and workflows):
+   - Decision rule: Pick the layout that matches the concept's shape, not its topic.
+   - Choose flowConfig.layout from these 6 shapes:
+     * 'linear': sequential A -> B -> C progression with optional retry/decline loop-back edge (e.g. how Uber matches drivers, how a mortgage works, how vaccines train immunity).
+     * 'cycle': continuous closed loop returning to the start (e.g. water cycle, habit loop, sleep-stress loop, sales funnel re-engagement). Always include the closing edge back to the first node.
+     * 'branch': decision tree or conditional paths (e.g. "should I refinance?", troubleshooting, triage, buy vs rent). Put concise branch tags in node.group if helpful.
+     * 'hierarchy': structural breakdown or taxonomy (e.g. parts of a cell, 50/30/20 budget breakdown, team org structure). Root node branches down into components.
+     * 'cause-effect': drivers -> core mechanism -> outcomes (e.g. why inflation rises, why sleep debt slows focus). Set node.group to 'Causes', 'Mechanism', or 'Outcomes' (or concise domain equivalents).
+     * 'timeline': dated or ordered phases over time (e.g. 5K training plan, startup funding stages, history of flight). Put the date or phase in node.group (e.g. 'Week 1', 'Q2 2026', 'Phase 1').
+   - Provide flowConfig with 5 to ${TEXT_BUDGET.maxNodes} nodes for "how does X work" questions (3 to 4 only for genuinely simple concepts): { id, label (short glanceable label), icon (distinct Lucide icon name in PascalCase matching each node's role, e.g. rider: User, driver: Car, engine: Cpu, map/geo: MapPin, payment: CreditCard, notify: Bell — never share an icon between two different-role nodes), shortNote? (concrete stat or brief clarifying note), group? (phase, date, or branch tag) }. Never set x/y coordinates — layout is computed automatically.
+   - Provide edges: { from, to, verb (short active verb phrase like 'finds nearby', 'ranks by ETA', 'declines', 'sends offer') }.
+   - Provide 5 to ${TEXT_BUDGET.maxSteps} guided steps (matching the main progression + outcome): { stepNumber (1-indexed), shortName (short 1-2 word tab label), description (Layer 2: 1-2 plain, concrete sentences explaining this step), activeNodeIds (node IDs highlighted in this step), why (Layer 3, REQUIRED: concrete reason or cause), watchOut (Layer 3, OPTIONAL: concrete explanation of what can go wrong; omit if not relevant) }.
+2. 'stepper-pipeline' (ONLY when the user explicitly asks for software architecture, distributed systems, microservices, cloud infrastructure, databases/Kafka/Redis, or backend engineering specs):
+   - Provide pipelineConfig with 5 to ${TEXT_BUDGET.maxNodes} nodes, verb-labeled connections between nodes, and 5 to ${TEXT_BUDGET.maxSteps} steps.
+   - Each node needs: id, label (short glanceable label), subLabel (concrete role), tag, metric (concrete stat alone with no prefix), tier ('client'|'gateway'|'compute'|'cache'|'storage'|'event'), activeInSteps (1-indexed step numbers), technicalSpecs (up to 3 concrete chips).
+   - Each connection needs: from, to, label (short active verb phrase like 'sends location' or 'pushes event').
+   - Each step needs: stepNumber (1-indexed), shortName (short tab label), stepTitle, tag, latency, description (Layer 2: 1-2 plain, concrete sentences), why (Layer 3, REQUIRED: concrete reason or cause), watchOut (Layer 3, OPTIONAL: what can go wrong), activeNodeId.
+3. 'scenario-area': Best ONLY when explicitly comparing two quantitative scenarios or curves over time (e.g. Option A vs Option B curves).
+   - Provide switcherConfig with 2 scenarios, 3 concrete metrics each, chartData (labels, 2 contrasting series, 2-3 chart point callouts in annotations with concrete explanations), and insightHighlight (concrete takeaway).
+4. 'dynamic-slider-schedule': Best ONLY for adjustable weekly schedules, capacity sliders, or interactive budget allocations across days/slots.
+   - Provide sliderConfig with label, min, max, step, defaultValue, unit, labels, liftingBase, accentBase, seriesNames, kpiLabels, and 2-3 chart point callouts in annotations with concrete explanations.
 
-Return pure JSON matching this exact structure with no extra markdown formatting.`;
+Color discipline: Use saturated colors (#34d399, #f87171, #38bdf8, #facc15, #a78bfa) strictly for visual series and accents. Match the user's exact words and domain, explaining any jargon in-line the first time it appears.
+
+Return pure JSON keeping all existing schema fields.`;
   }
 
-  const systemInstruction = `You are Gemini's specialized Information Architect and Infographic Designer. Output clean, deterministic JSON matching the requested card archetype. Never output markdown code fences. Keep numbers realistic, labels concise, and domain terminology authentic to the user prompt.`;
+  const systemInstruction = `You are a visual explainer and workflow designer. Combine precise, concrete text with clear visuals across three layers: (1) glanceable title, takeaway, stats, and short node/arrow labels; (2) 1-2 plain-language sentences per step; (3) deeper "why", "what can go wrong", and chart point callouts. Name actual actors, mechanisms, and causes—never use vague filler like "optimizes", "leverages", "represents a baseline", or "plays a key role". Explain jargon in-line on first use, one idea per sentence, attached to a specific visual element. Always decompose the core mechanism into 2-4 dedicated nodes, use 5-7 nodes for "how does X work" prompts, and reach a clear user-visible outcome. Output pure JSON matching the schema.`;
 
   let lastError: any = null;
   let parsedJson: any = null;
+  let winningModel: string = MODELS_TO_TRY[0];
 
-  // Try models in order of availability and speed
-  for (const model of MODELS_TO_TRY) {
+  // Try models in order of quality, latency, and reliability with prompt failover on 503/timeout
+  for (let idx = 0; idx < MODELS_TO_TRY.length; idx++) {
+    const model = MODELS_TO_TRY[idx];
+    const retriesForModel = 0;
+    const timeoutForModel = 12000;
     try {
-      const response = await ai.models.generateContent({
+      const response = await generateContentWithRetry(
         model,
-        contents: userPrompt,
-        config: {
+        userPrompt,
+        {
           systemInstruction,
           responseMimeType: 'application/json',
-          temperature: 0.2,
+          responseSchema: INFOGRAPHIC_RESPONSE_SCHEMA,
         },
-      });
+        retriesForModel,
+        timeoutForModel
+      );
 
       const text = response.text || '';
       parsedJson = safeExtractJson(text);
       if (parsedJson && (parsedJson.title || parsedJson.cardType)) {
+        winningModel = model;
         break; // Success!
       }
     } catch (err: any) {
-      console.warn(`Model ${model} failed, trying next model:`, err?.status || err?.message || err);
-      lastError = err;
+      // If the API rejected schema length constraints specifically (HTTP 400), retry once with constraint-stripped schema
+      if (err?.status === 400 && !String(err?.message || '').includes('API_KEY')) {
+        try {
+          const fallbackResponse = await generateContentWithRetry(
+            model,
+            userPrompt,
+            {
+              systemInstruction,
+              responseMimeType: 'application/json',
+              responseSchema: stripSchemaConstraints(INFOGRAPHIC_RESPONSE_SCHEMA),
+            },
+            retriesForModel,
+            timeoutForModel
+          );
+          const text = fallbackResponse.text || '';
+          parsedJson = safeExtractJson(text);
+          if (parsedJson && (parsedJson.title || parsedJson.cardType)) {
+            winningModel = model;
+            break;
+          }
+        } catch (retryErr: any) {
+          console.log(`Model ${model} schema-relaxed retry unavailable (${retryErr?.status || 'error'}), trying next model`);
+          lastError = retryErr;
+        }
+      } else {
+        console.log(`Model ${model} unavailable (${err?.status || err?.name || 'error'}), trying next model`);
+        lastError = err;
+      }
     }
   }
 
-  // If AI generation succeeded, normalize the response
+  // If AI generation succeeded, enforce structural caps (nodes, steps, chips, valid edges)
   if (parsedJson) {
-    const cardType = parsedJson.cardType || 'scenario-area';
+    enforceStructuralCaps(parsedJson);
+
+    const cardType =
+      parsedJson.cardType ||
+      (parsedJson.flowConfig
+        ? 'flow'
+        : parsedJson.pipelineConfig
+        ? 'stepper-pipeline'
+        : parsedJson.sliderConfig
+        ? 'dynamic-slider-schedule'
+        : 'scenario-area');
     const resultInfographic = {
       id: currentData?.id || `infographic-${Date.now()}`,
-      title: parsedJson.title || (prompt ? prompt.slice(0, 45) : 'Interactive Data Infographic'),
-      subtitle: parsedJson.subtitle || 'Synthesized data pattern and comparative analysis',
+      title: parsedJson.title || (prompt ? prompt.slice(0, TEXT_BUDGET.title).trim() : 'Visual Workflow'),
+      subtitle: parsedJson.subtitle || 'Structured visual breakdown',
       cardType,
+      flowConfig: parsedJson.flowConfig,
       switcherConfig: parsedJson.switcherConfig,
       sliderConfig: parsedJson.sliderConfig,
       pipelineConfig: parsedJson.pipelineConfig,
+      insightHighlight: parsedJson.insightHighlight,
       originalPrompt: prompt || currentData?.originalPrompt || '',
       createdAt: currentData?.createdAt || Date.now(),
       updatedAt: Date.now(),
@@ -634,10 +963,38 @@ Return pure JSON matching this exact structure with no extra markdown formatting
     return;
   }
 
-  // Fallback: If external API was temporarily busy or experiencing high demand, generate a smart domain-matched archetype
-  console.log('AI models temporarily busy, activating intelligent domain fallback for:', prompt || editInstruction);
-  const fallbackInfographic = generateSmartFallback(prompt || editInstruction || '', currentData);
-  res.json(fallbackInfographic);
+  // Propagate meaningful upstream API errors so the client displays an actionable message
+  const status = Number(lastError?.status || lastError?.code) || 503;
+  const errMsg = String(lastError?.message || '');
+
+  if (status === 403 || errMsg.includes('PERMISSION_DENIED') || errMsg.includes('API_KEY_INVALID') || !process.env.GEMINI_API_KEY) {
+    console.error('Gemini API authentication error:', status, errMsg);
+    res.status(status === 403 ? 403 : 400).json({
+      error: 'Gemini API key is missing or invalid. Please check your API key in Settings > Secrets.',
+    });
+    return;
+  }
+
+  if (status === 429 || errMsg.includes('RESOURCE_EXHAUSTED')) {
+    console.error('Gemini API rate limit error:', status, errMsg);
+    res.status(429).json({
+      error: 'API quota limit reached. Please wait a moment and try again, or check your key in Settings > Secrets.',
+    });
+    return;
+  }
+
+  console.error('All Gemini models failed after retries:', status, errMsg);
+  res.status(503).json({
+    error: 'The AI model is experiencing temporary high demand. Please try again in a moment.',
+  });
+  } catch (unexpectedErr: any) {
+    console.error('Unexpected error in /api/infographic/generate:', unexpectedErr);
+    if (!res.headersSent) {
+      res.status(500).json({
+        error: 'An unexpected server error occurred while generating the diagram. Please try again.',
+      });
+    }
+  }
 });
 
 // Projects CRUD
@@ -705,6 +1062,24 @@ app.get('/api/share/:shareId', (req: Request, res: Response): void => {
   }
 
   res.json(sharedData);
+});
+
+// Guarantee /api/* routes ALWAYS return JSON (never fall through to Vite/index.html HTML)
+app.all('/api/*', (_req: Request, res: Response) => {
+  res.status(404).json({ error: 'API endpoint not found' });
+});
+
+app.use((err: any, req: Request, res: Response, next: NextFunction) => {
+  if (req.path.startsWith('/api/')) {
+    console.error('API middleware error:', err);
+    if (!res.headersSent) {
+      res.status(Number(err?.status) || 500).json({
+        error: err?.message || 'Internal API error',
+      });
+    }
+    return;
+  }
+  next(err);
 });
 
 // Serve frontend in production or mount vite in development

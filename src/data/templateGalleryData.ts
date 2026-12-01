@@ -11,7 +11,7 @@ export interface TemplateItem {
   category: 'Tech' | 'Health' | 'Business' | 'Science';
   domainEmoji: string;
   subCategory: string;
-  archetype: 'stepper-pipeline' | 'scenario-area' | 'dynamic-slider-schedule';
+  archetype: 'flow' | 'stepper-pipeline' | 'scenario-area' | 'dynamic-slider-schedule';
   archetypeLabel: string;
   complexity: 'Production-Grade' | 'Advanced' | 'Enterprise';
   description: string;
@@ -22,6 +22,75 @@ export interface TemplateItem {
 }
 
 export const TEMPLATES_DATA: TemplateItem[] = [
+  // 0a. Health: The Four-Stage Habit Loop (Flow - Cycle)
+  {
+    id: 'template-habit-loop',
+    sampleIndex: 18,
+    title: 'The Four-Stage Habit Loop',
+    subtitle: 'How cues trigger cravings, actions, and rewards that wire daily habits',
+    category: 'Health',
+    domainEmoji: '🏃',
+    subCategory: 'Behavioral Psychology',
+    archetype: 'flow',
+    archetypeLabel: 'Visual Flow (Cycle)',
+    complexity: 'Production-Grade',
+    description: 'Auto-laid-out circular habit loop connecting cue, craving, routine, and reward with verb arrows and guided step explanations.',
+    keyMetrics: [
+      { label: 'Shape', value: 'Cycle Loop' },
+      { label: 'Core Stages', value: '4 Nodes' },
+      { label: 'Focus', value: 'Habit Wiring' },
+    ],
+    tags: ['Habits', 'Cycle', 'Psychology', 'Dopamine', 'Routine'],
+    starterPrompt: 'Explain how the four-stage habit loop works from cue to craving, routine, and reward.',
+    data: SAMPLE_INFOGRAPHICS[18],
+  },
+
+  // 0b. Business: Should I Refinance My Mortgage? (Flow - Branch)
+  {
+    id: 'template-refinance-decision',
+    sampleIndex: 19,
+    title: 'Should I Refinance My Mortgage?',
+    subtitle: 'A quick decision tree balancing rate drop, closing costs, and stay length',
+    category: 'Business',
+    domainEmoji: '💼',
+    subCategory: 'Personal Finance Decisions',
+    archetype: 'flow',
+    archetypeLabel: 'Visual Flow (Decision Branch)',
+    complexity: 'Production-Grade',
+    description: 'Interactive left-to-right decision tree showing the rate-gap test and breakeven stay horizon before committing to closing costs.',
+    keyMetrics: [
+      { label: 'Shape', value: 'Decision Tree' },
+      { label: 'Rate Threshold', value: '>= 0.75%' },
+      { label: 'Key Test', value: 'Breakeven' },
+    ],
+    tags: ['Mortgage', 'Refinance', 'Decision Tree', 'Personal Finance'],
+    starterPrompt: 'Should I refinance my mortgage? Show the decision flow based on rate drop, closing costs, and how long I stay.',
+    data: SAMPLE_INFOGRAPHICS[19],
+  },
+
+  // 0c. Science: Why Sleep Debt Slows Focus (Flow - Cause & Effect)
+  {
+    id: 'template-sleep-debt-focus',
+    sampleIndex: 20,
+    title: 'Why Sleep Debt Slows Focus',
+    subtitle: 'How late screens and short nights drain attention and decision speed',
+    category: 'Science',
+    domainEmoji: '🔬',
+    subCategory: 'Neuroscience & Cognition',
+    archetype: 'flow',
+    archetypeLabel: 'Visual Flow (Cause & Effect)',
+    complexity: 'Production-Grade',
+    description: 'Three-zone cause-to-mechanism-to-outcome diagram linking late light and short sleep to adenosine buildup and attention lapses.',
+    keyMetrics: [
+      { label: 'Shape', value: 'Cause → Effect' },
+      { label: 'Melatonin Shift', value: '~90 min' },
+      { label: 'Reaction Lag', value: '3x Slower' },
+    ],
+    tags: ['Sleep', 'Focus', 'Adenosine', 'Cause & Effect', 'Neuroscience'],
+    starterPrompt: 'Why does sleep debt slow down focus and decision making? Show the causes, brain mechanism, and outcomes.',
+    data: SAMPLE_INFOGRAPHICS[20],
+  },
+
   // 1. Tech: Instagram System Design
   {
     id: 'template-instagram-architecture',

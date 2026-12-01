@@ -1,8 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { MinimalInfographicData } from './types/infographic';
 import { SAMPLE_INFOGRAPHICS } from './data/sampleInfographics';
-import { PromptBar } from './components/PromptBar';
+import { PromptBar, BlueprintCarousel } from './components/PromptBar';
 import { InfographicCanvas } from './components/InfographicCanvas';
+import { SynthesisLoadingState } from './components/SynthesisLoadingState';
+import { EmptyCanvasNudge } from './components/EmptyCanvasNudge';
 import { LiveEditorDrawer } from './components/LiveEditorDrawer';
 import { ExportModal } from './components/ExportModal';
 import { ShareModal } from './components/ShareModal';
@@ -10,6 +12,11 @@ import { TemplateGallery } from './components/TemplateGallery';
 import { OnboardingWalkthrough } from './components/OnboardingWalkthrough';
 import { TemplateItem, TEMPLATES_DATA } from './data/templateGalleryData';
 import { AlertCircle, CheckCircle2, Loader2, RotateCcw, Sliders, Share2, Download } from 'lucide-react';
+
+const IS_DEV = import.meta.env.DEV;
+const LazyEvalPage = IS_DEV
+  ? React.lazy(() => import('./components/EvalPage').then((m) => ({ default: m.EvalPage })))
+  : null;
 import {
   loadPersistedInfographic,
   persistInfographic,
@@ -17,22 +24,20 @@ import {
   persistPrompt,
   clearPersistedInfographic,
 } from './utils/storage';
+import { postJsonWithRetry } from './utils/api';
 
-const DEFAULT_SAMPLE = SAMPLE_INFOGRAPHICS[9] || SAMPLE_INFOGRAPHICS[0];
-const DEFAULT_PROMPT =
-  'Design Instagram high-throughput feed generation and fan-out system architecture with interactive stepper tabs (Mobile CDN, Envoy Gateway, Hybrid Push/Pull Fanout, Redis Sorted Sets, PostgreSQL Shards) handling 500M daily active users.';
+const DEFAULT_EVERYDAY_SAMPLE_INDEX = 21; // "How does a mortgage work?"
 
 export default function App() {
-  const [data, setData] = useState<MinimalInfographicData>(() => {
-    return loadPersistedInfographic() || DEFAULT_SAMPLE;
-  });
+  // Start with a live everyday diagram visible on first load at 1440×900 and 390×844
+  const [data, setData] = useState<MinimalInfographicData | null>(
+    () => SAMPLE_INFOGRAPHICS[DEFAULT_EVERYDAY_SAMPLE_INDEX] || SAMPLE_INFOGRAPHICS[0]
+  );
   const [isLoading, setIsLoading] = useState(false);
   const [isAiRefining, setIsAiRefining] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [currentPrompt, setCurrentPrompt] = useState<string>(() => {
-    return loadPersistedPrompt() || DEFAULT_PROMPT;
-  });
+  const [currentPrompt, setCurrentPrompt] = useState<string>('');
 
   // Modal / Drawer states
   const [isEditorOpen, setIsEditorOpen] = useState(false);
@@ -40,27 +45,54 @@ export default function App() {
   const [isShareOpen, setIsShareOpen] = useState(false);
   const [isTemplateGalleryOpen, setIsTemplateGalleryOpen] = useState(false);
   const [isTourOpen, setIsTourOpen] = useState(false);
+  const [isEvalPage, setIsEvalPage] = useState<boolean>(() => {
+    if (!IS_DEV || typeof window === 'undefined') return false;
+    return (
+      window.location.pathname === '/eval' ||
+      new URLSearchParams(window.location.search).get('eval') === '1'
+    );
+  });
 
-  // Auto-launch walkthrough for first-time visitors
   useEffect(() => {
-    const hasSeenTour = localStorage.getItem('visualizerai_onboarding_completed');
-    if (!hasSeenTour) {
-      const timer = setTimeout(() => {
-        setIsTourOpen(true);
-      }, 850);
-      return () => clearTimeout(timer);
-    }
+    if (!IS_DEV) return;
+    const handlePopState = () => {
+      setIsEvalPage(
+        window.location.pathname === '/eval' ||
+          new URLSearchParams(window.location.search).get('eval') === '1'
+      );
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  // Auto-persist infographic data to local storage on any change
-  useEffect(() => {
-    persistInfographic(data);
-  }, [data]);
+  const openEvalPage = () => {
+    if (!IS_DEV) return;
+    setIsEvalPage(true);
+    if (window.location.pathname !== '/eval') {
+      window.history.pushState({}, '', '/eval');
+    }
+  };
 
-  // Auto-persist active prompt to local storage
+  const closeEvalPage = () => {
+    if (!IS_DEV) return;
+    setIsEvalPage(false);
+    if (window.location.pathname === '/eval' || new URLSearchParams(window.location.search).get('eval') === '1') {
+      window.history.pushState({}, '', '/');
+    }
+  };
+
+  const handleOpenEvalResultInWorkspace = (evalData: MinimalInfographicData, prompt: string) => {
+    setData(evalData);
+    setCurrentPrompt(prompt);
+    closeEvalPage();
+    showToast(`Loaded "${evalData.title}" into workspace`);
+    scrollToCanvas();
+  };
+
+  // Clear any stale local storage persisted prompt or infographic on load
   useEffect(() => {
-    persistPrompt(currentPrompt);
-  }, [currentPrompt]);
+    clearPersistedInfographic();
+  }, []);
 
   // Check URL query parameters for ?share=share_xyz on load
   useEffect(() => {
@@ -87,6 +119,17 @@ export default function App() {
     }
   };
 
+  const canvasViewportRef = useRef<HTMLDivElement>(null);
+
+  const scrollToCanvas = () => {
+    setTimeout(() => {
+      canvasViewportRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      });
+    }, 80);
+  };
+
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3000);
@@ -98,19 +141,12 @@ export default function App() {
       setIsLoading(true);
       setErrorMessage(null);
       setCurrentPrompt(prompt);
+      scrollToCanvas();
 
-      const res = await fetch('/api/infographic/generate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt }),
-      });
-
-      if (!res.ok) {
-        const errJson = await res.json().catch(() => ({}));
-        throw new Error(errJson.error || 'Server error generating infographic');
-      }
-
-      const generated = await res.json();
+      const generated = await postJsonWithRetry<MinimalInfographicData>(
+        '/api/infographic/generate',
+        { prompt }
+      );
       setData(generated);
       showToast('Infographic generated!');
     } catch (err: any) {
@@ -127,21 +163,13 @@ export default function App() {
       setIsAiRefining(true);
       setErrorMessage(null);
 
-      const res = await fetch('/api/infographic/generate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const refined = await postJsonWithRetry<MinimalInfographicData>(
+        '/api/infographic/generate',
+        {
           currentData: data,
           editInstruction,
-        }),
-      });
-
-      if (!res.ok) {
-        const errJson = await res.json().catch(() => ({}));
-        throw new Error(errJson.error || 'Failed to refine infographic');
-      }
-
-      const refined = await res.json();
+        }
+      );
       setData(refined);
       showToast('Refinement applied!');
     } catch (err: any) {
@@ -154,6 +182,7 @@ export default function App() {
 
   // Domain classification for current active infographic
   const currentDomainInfo = React.useMemo(() => {
+    if (!data) return undefined;
     const matched = TEMPLATES_DATA.find((t) => t.data.id === data.id);
     if (matched) {
       return { emoji: matched.domainEmoji, category: matched.category };
@@ -165,7 +194,10 @@ export default function App() {
       textLower.includes('hypertrophy') ||
       textLower.includes('workout') ||
       textLower.includes('stress') ||
-      textLower.includes('glycogen')
+      textLower.includes('glycogen') ||
+      textLower.includes('sleep') ||
+      textLower.includes('caffeine') ||
+      textLower.includes('habit')
     ) {
       return { emoji: '🏃', category: 'Health' };
     }
@@ -179,9 +211,19 @@ export default function App() {
       textLower.includes('checkout') ||
       textLower.includes('finance') ||
       textLower.includes('pricing') ||
-      textLower.includes('trading')
+      textLower.includes('trading') ||
+      textLower.includes('mortgage') ||
+      textLower.includes('interest') ||
+      textLower.includes('refinance')
     ) {
-      return { emoji: '💼', category: 'Business' };
+      return { emoji: '💼', category: 'Finance' };
+    }
+    if (
+      textLower.includes('bill') ||
+      textLower.includes('law') ||
+      textLower.includes('veto')
+    ) {
+      return { emoji: '⚖️', category: 'Civics' };
     }
     if (
       textLower.includes('crispr') ||
@@ -189,6 +231,7 @@ export default function App() {
       textLower.includes('grid') ||
       textLower.includes('solar') ||
       textLower.includes('vaccine') ||
+      textLower.includes('immunit') ||
       textLower.includes('biology') ||
       textLower.includes('energy')
     ) {
@@ -205,6 +248,7 @@ export default function App() {
         setCurrentPrompt(sample.originalPrompt);
       }
       showToast(`Loaded ${sample.title}`);
+      scrollToCanvas();
     }
   };
 
@@ -213,13 +257,15 @@ export default function App() {
     setCurrentPrompt(template.starterPrompt);
     setIsTemplateGalleryOpen(false);
     showToast(`Loaded template: ${template.title}`);
+    scrollToCanvas();
   };
 
   const handleResetToDefault = () => {
     clearPersistedInfographic();
-    setData(DEFAULT_SAMPLE);
-    setCurrentPrompt(DEFAULT_PROMPT);
-    showToast('Reset to default template (Instagram System Design)');
+    setData(null);
+    setCurrentPrompt('');
+    showToast('Canvas cleared. Pick any blueprint to start!');
+    scrollToCanvas();
   };
 
   const handleTourComplete = () => {
@@ -227,13 +273,24 @@ export default function App() {
     showToast('Walkthrough complete! Click any node or prompt to start.');
   };
 
+  if (IS_DEV && isEvalPage && LazyEvalPage) {
+    return (
+      <React.Suspense fallback={<div className="min-h-screen bg-[#101012]" />}>
+        <LazyEvalPage
+          onBack={closeEvalPage}
+          onOpenInWorkspace={handleOpenEvalResultInWorkspace}
+        />
+      </React.Suspense>
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-[#101012] text-white flex flex-col font-sans selection:bg-zinc-800 selection:text-white">
-      {/* Main Minimalist Canvas Viewport */}
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 flex flex-col gap-6 items-center">
+    <div className="min-h-screen w-full max-w-full bg-[#101012] text-white flex flex-col font-sans selection:bg-zinc-800 selection:text-white">
+      {/* Main Full-Width Canvas-First Workspace */}
+      <main className="flex-1 w-full min-w-0 max-w-full mx-auto px-3 sm:px-6 lg:px-8 xl:px-10 pt-3 pb-16 flex flex-col gap-3.5 sm:gap-4 items-center">
         {/* Error Alert */}
         {errorMessage && (
-          <div className="w-full max-w-4xl flex items-center justify-between p-3.5 rounded-2xl border border-rose-900/50 bg-rose-950/30 text-rose-300 text-xs shadow-lg">
+          <div className="w-full flex items-center justify-between p-3 rounded-xl border border-rose-900/50 bg-rose-950/30 text-rose-300 text-xs shadow-lg">
             <div className="flex items-center gap-2">
               <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
               <span>{errorMessage}</span>
@@ -247,30 +304,23 @@ export default function App() {
           </div>
         )}
 
-        {/* Modern Command Prompt & Inspiration Bar with Integrated Navigation */}
+        {/* Compact Top Bar, 1-Line Hero, Prompt Bar & Instant Example Chips */}
         <PromptBar
           onGenerate={handleGenerate}
           isLoading={isLoading}
-          onSelectSample={handleSelectSample}
           onOpenTemplates={() => setIsTemplateGalleryOpen(true)}
           onStartTour={() => setIsTourOpen(true)}
+          onOpenEval={IS_DEV ? openEvalPage : undefined}
           currentPrompt={currentPrompt}
-          activeSampleId={data.id}
         />
 
-        {/* Loading Spinner State */}
-        {isLoading && (
-          <div className="w-full flex flex-col items-center justify-center py-24 gap-3">
-            <Loader2 className="w-6 h-6 animate-spin text-zinc-400" />
-            <div className="text-xs text-zinc-400 font-mono">
-              Synthesizing interactive architecture diagram...
+        {/* Primary Canvas (Visible Above the Fold at 1440×900 and 390×844) */}
+        <div ref={canvasViewportRef} data-tour="tour-canvas" className="w-full min-w-0 max-w-full">
+          {isLoading ? (
+            <div className="w-full flex justify-center">
+              <SynthesisLoadingState promptText={currentPrompt} />
             </div>
-          </div>
-        )}
-
-        {/* Canvas Section & Interactive Card */}
-        {!isLoading && (
-          <div data-tour="tour-canvas" className="w-full">
+          ) : data ? (
             <InfographicCanvas
               data={data}
               domainInfo={currentDomainInfo}
@@ -279,8 +329,19 @@ export default function App() {
               onOpenExport={() => setIsExportOpen(true)}
               onReset={handleResetToDefault}
             />
-          </div>
-        )}
+          ) : (
+            <EmptyCanvasNudge
+              onSelectSample={handleSelectSample}
+              onOpenTemplates={() => setIsTemplateGalleryOpen(true)}
+            />
+          )}
+        </div>
+
+        {/* Blueprint Carousel BELOW the Canvas */}
+        <BlueprintCarousel
+          onSelectSample={handleSelectSample}
+          activeSampleId={data?.id}
+        />
       </main>
 
       {/* Template Gallery Modal */}
@@ -288,33 +349,39 @@ export default function App() {
         isOpen={isTemplateGalleryOpen}
         onClose={() => setIsTemplateGalleryOpen(false)}
         onSelectTemplate={handleSelectTemplate}
-        currentTemplateId={data.id}
+        currentTemplateId={data?.id}
       />
 
       {/* Slide-over Live Editor Drawer */}
-      <LiveEditorDrawer
-        isOpen={isEditorOpen}
-        onClose={() => setIsEditorOpen(false)}
-        data={data}
-        onChange={(updated) => setData(updated)}
-        onAiRefine={handleAiRefine}
-        isAiRefining={isAiRefining}
-        onReset={handleResetToDefault}
-      />
+      {data && (
+        <LiveEditorDrawer
+          isOpen={isEditorOpen}
+          onClose={() => setIsEditorOpen(false)}
+          data={data}
+          onChange={(updated) => setData(updated)}
+          onAiRefine={handleAiRefine}
+          isAiRefining={isAiRefining}
+          onReset={handleResetToDefault}
+        />
+      )}
 
       {/* Export Modal (PNG, SVG, Code, JSON) */}
-      <ExportModal
-        isOpen={isExportOpen}
-        onClose={() => setIsExportOpen(false)}
-        data={data}
-      />
+      {data && (
+        <ExportModal
+          isOpen={isExportOpen}
+          onClose={() => setIsExportOpen(false)}
+          data={data}
+        />
+      )}
 
       {/* Share Modal */}
-      <ShareModal
-        isOpen={isShareOpen}
-        onClose={() => setIsShareOpen(false)}
-        data={data}
-      />
+      {data && (
+        <ShareModal
+          isOpen={isShareOpen}
+          onClose={() => setIsShareOpen(false)}
+          data={data}
+        />
+      )}
 
       {/* Onboarding Walkthrough Tour */}
       <OnboardingWalkthrough

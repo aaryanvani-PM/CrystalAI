@@ -44,3 +44,18 @@
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* AI Studio Style Running Colorful Border Beam Animation */
+@keyframes border-beam-spin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-border-beam {
+  animation: border-beam-spin 8s linear infinite;
+  will-change: transform;
+}

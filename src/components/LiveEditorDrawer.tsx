@@ -91,11 +91,12 @@ export const LiveEditorDrawer: React.FC<Props> = ({
             <label className="block text-[11px] font-semibold text-zinc-400 uppercase tracking-wider mb-1.5">
               Card Archetype
             </label>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2">
               {[
+                { type: 'flow', label: 'Visual Flow' },
+                { type: 'stepper-pipeline', label: 'System Pipeline' },
                 { type: 'scenario-area', label: 'Scenario Area' },
                 { type: 'dynamic-slider-schedule', label: 'Slider Schedule' },
-                { type: 'stepper-pipeline', label: 'Pipeline Stepper' },
               ].map((item) => (
                 <button
                   key={item.type}

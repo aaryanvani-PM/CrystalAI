@@ -106,13 +106,13 @@ export const DynamicCalloutAnnotation: React.FC<Props> = ({
         {annotation.seriesBreakdown && annotation.seriesBreakdown.length > 0 && (
           <div className="pt-2 border-t border-zinc-800/80 flex flex-col gap-1 font-mono text-[11px]">
             {annotation.seriesBreakdown.map((s, idx) => (
-              <div key={idx} className="flex items-center justify-between">
-                <span className="flex items-center gap-1.5 text-zinc-400 truncate max-w-[170px]">
+              <div key={idx} className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 text-zinc-400">
                   <span
                     className="w-2 h-2 rounded-full shrink-0"
                     style={{ backgroundColor: s.color }}
                   />
-                  <span className="truncate">{s.name}</span>
+                  <span>{s.name}</span>
                 </span>
                 <span className="font-bold text-white shrink-0">
                   {s.formattedValue}

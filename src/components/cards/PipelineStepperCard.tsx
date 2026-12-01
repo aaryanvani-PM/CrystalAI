@@ -1,5 +1,11 @@
-import React, { useState, useEffect, useId } from 'react';
-import { MinimalInfographicData, PipelineNode, PipelineStep, PipelineConnection } from '../../types/infographic';
+import React, { useState, useEffect, useId, useRef } from 'react';
+import {
+  MinimalInfographicData,
+  PipelineNode,
+  PipelineStep,
+  PipelineConnection,
+  TEXT_BUDGET,
+} from '../../types/infographic';
 import {
   Globe,
   Shield,
@@ -9,677 +15,1042 @@ import {
   Server,
   HardDrive,
   Radio,
-  Share2,
-  Lock,
   ArrowRight,
   ArrowLeft,
   Play,
   Pause,
-  Activity,
-  CheckCircle2,
+  HelpCircle,
   AlertTriangle,
+  X,
+  ChevronLeft,
+  ChevronRight,
+  Lightbulb,
 } from 'lucide-react';
 
 interface Props {
   data: MinimalInfographicData;
 }
 
+type PopoverMode = { type: 'node'; nodeId: string } | { type: 'step'; stepNumber: number } | null;
+
+function cleanMetric(metric?: string): string {
+  if (!metric) return '';
+  return metric.replace(/^telemetry\s*:\s*/i, '').trim();
+}
+
+function getStepWhy(step: PipelineStep): string {
+  return (step.why || step.architecturalRationale || '').trim();
+}
+
+function getStepWatchOut(step: PipelineStep): string {
+  return (step.watchOut || step.failureMode || '').trim();
+}
+
 export const PipelineStepperCard: React.FC<Props> = ({ data }) => {
   const componentId = useId().replace(/[:]/g, '');
   const pipeline = data.pipelineConfig;
+  const cardRef = useRef<HTMLDivElement>(null);
 
   const [currentStepIdx, setCurrentStepIdx] = useState<number>(pipeline?.currentStep || 1);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [popover, setPopover] = useState<PopoverMode>(null);
 
-  // Sync when data changes
+  // Sync when infographic data changes
   useEffect(() => {
-    if (pipeline?.currentStep) {
-      setCurrentStepIdx(pipeline.currentStep);
-    } else {
-      setCurrentStepIdx(1);
-    }
-    setSelectedNodeId(null);
+    setCurrentStepIdx(pipeline?.currentStep || 1);
+    setPopover(null);
+    setIsPlaying(false);
   }, [data.id, pipeline?.currentStep]);
 
-  // Steps
-  const steps: PipelineStep[] = pipeline?.steps && pipeline.steps.length > 0
-    ? pipeline.steps
-    : [
-        {
-          stepNumber: 1,
-          stepTitle: 'Step 1: System Ingress',
-          tag: 'INGRESS',
-          description: 'Client establishes secure connection and dispatches authenticated payload.',
-        },
-      ];
+  // Escape key closes the detail popover / Focus View (capture phase so fullscreen stays open)
+  useEffect(() => {
+    if (!popover) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        e.preventDefault();
+        setPopover(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [popover]);
 
-  // Derive nodes if not provided
-  const rawNodes = pipeline?.nodes || [];
-  const nodes: PipelineNode[] = rawNodes.length > 0
-    ? rawNodes
-    : steps.map((s, idx) => ({
-        id: `node-${idx + 1}`,
-        label: s.stepTitle.replace(/Step \d+:\s*/, ''),
-        subLabel: s.tag,
-        tag: s.tag,
-        activeInSteps: [s.stepNumber],
-      }));
-
-  // Auto-generate connections if not provided
-  const connections: PipelineConnection[] = pipeline?.connections && pipeline.connections.length > 0
-    ? pipeline.connections
-    : nodes.slice(0, nodes.length - 1).map((node, i) => {
-        const nextNode = nodes[i + 1];
-        let label = 'Flow';
-        if (i === 0) label = 'HTTPS / API';
-        else if (i === 1) label = 'gRPC Stream';
-        else if (i === 2) label = 'Kafka Pub/Sub';
-        else if (i === 3) label = 'TCP / Sync';
-        return {
-          from: node.id,
-          to: nextNode.id,
-          label,
-          protocol: label,
-        };
+  // Smoothly center the diagram when clicking a node into Focus View
+  useEffect(() => {
+    if (popover?.type === 'node' && cardRef.current) {
+      cardRef.current.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+        inline: 'center',
       });
+    }
+  }, [popover]);
+
+  // Steps (capped to TEXT_BUDGET.maxSteps)
+  const steps: PipelineStep[] =
+    pipeline?.steps && pipeline.steps.length > 0
+      ? pipeline.steps.slice(0, TEXT_BUDGET.maxSteps)
+      : [
+          {
+            stepNumber: 1,
+            shortName: 'Start',
+            stepTitle: 'Input Stage',
+            tag: 'START',
+            description: 'Initial input enters the flow.',
+            why: 'Establishes the starting state for the workflow.',
+          },
+        ];
+
+  // Nodes (capped to TEXT_BUDGET.maxNodes)
+  const rawNodes = (pipeline?.nodes || []).slice(0, TEXT_BUDGET.maxNodes);
+  const nodes: PipelineNode[] =
+    rawNodes.length > 0
+      ? rawNodes
+      : steps.map((s, idx) => ({
+          id: `node-${idx + 1}`,
+          label: s.shortName,
+          subLabel: s.stepTitle,
+          tag: s.tag,
+          activeInSteps: [s.stepNumber],
+        }));
+
+  // Connections (auto-wired sequentially if missing)
+  const connections: PipelineConnection[] =
+    pipeline?.connections && pipeline.connections.length > 0
+      ? pipeline.connections
+      : nodes.slice(0, nodes.length - 1).map((node, i) => {
+          const nextNode = nodes[i + 1];
+          const verbDefaults = ['sends input', 'passes data', 'routes next', 'saves output', 'delivers result'];
+          return {
+            from: node.id,
+            to: nextNode.id,
+            label: verbDefaults[i] || 'flows to',
+          };
+        });
 
   const activeStep = steps.find((s) => s.stepNumber === currentStepIdx) || steps[0];
 
-  // Auto-play stepper
+  // Auto-play stepper (paused automatically whenever popover is open)
   useEffect(() => {
-    let timer: any;
-    if (isPlaying) {
+    let timer: ReturnType<typeof setInterval> | undefined;
+    if (isPlaying && !popover) {
       timer = setInterval(() => {
         setCurrentStepIdx((prev) => (prev >= steps.length ? 1 : prev + 1));
       }, 3500);
     }
-    return () => clearInterval(timer);
-  }, [isPlaying, steps.length]);
+    return () => {
+      if (timer) clearInterval(timer);
+    };
+  }, [isPlaying, popover, steps.length]);
 
   const handleNext = () => {
-    if (currentStepIdx < steps.length) {
-      setCurrentStepIdx(currentStepIdx + 1);
-    } else {
-      setCurrentStepIdx(1);
-    }
+    setIsPlaying(false);
+    setCurrentStepIdx((prev) => (prev < steps.length ? prev + 1 : 1));
   };
 
   const handlePrev = () => {
-    if (currentStepIdx > 1) {
-      setCurrentStepIdx(currentStepIdx - 1);
+    setIsPlaying(false);
+    setCurrentStepIdx((prev) => (prev > 1 ? prev - 1 : prev));
+  };
+
+  const findStepForNode = (node: PipelineNode): PipelineStep => {
+    return (
+      steps.find(
+        (s) =>
+          s.activeNodeId === node.id ||
+          (s.activeNodeIds && s.activeNodeIds.includes(node.id)) ||
+          node.activeInSteps.includes(s.stepNumber)
+      ) || activeStep
+    );
+  };
+
+  const handleNodeClick = (node: PipelineNode) => {
+    if (popover?.type === 'node' && popover.nodeId === node.id) {
+      setPopover(null);
+      return;
+    }
+    setIsPlaying(false);
+    setPopover({ type: 'node', nodeId: node.id });
+    if (!node.activeInSteps.includes(currentStepIdx)) {
+      const matchingStep = findStepForNode(node);
+      if (matchingStep) {
+        setCurrentStepIdx(matchingStep.stepNumber);
+      }
     }
   };
 
-  // Node dimensions in SVG coordinate space
-  const CARD_W = 240;
-  const CARD_H = 106;
-  const HW = CARD_W / 2; // 120
-  const HH = CARD_H / 2; // 53
+  const handleCyclePopoverNode = (direction: -1 | 1) => {
+    if (popover?.type !== 'node' || nodes.length === 0) return;
+    const idx = nodes.findIndex((n) => n.id === popover.nodeId);
+    const nextNode = nodes[(idx + direction + nodes.length) % nodes.length];
+    setPopover({ type: 'node', nodeId: nextNode.id });
+    const matchingStep = findStepForNode(nextNode);
+    if (matchingStep) {
+      setCurrentStepIdx(matchingStep.stepNumber);
+    }
+  };
 
-  // Node position layout calculation (viewBox: 0 0 1200 460)
+  const handleOpenStepWhy = () => {
+    setIsPlaying(false);
+    if (popover?.type === 'step' && popover.stepNumber === activeStep.stepNumber) {
+      setPopover(null);
+      return;
+    }
+    setPopover({ type: 'step', stepNumber: activeStep.stepNumber });
+  };
+
+  // Compact node dimensions: only Icon + Label + at most one Metric -> huge breathing room
+  const CARD_W = 224;
+  const CARD_H = 84;
+  const HW = CARD_W / 2; // 112
+  const HH = CARD_H / 2; // 42
+  const VIEW_W = 1200;
+  const VIEW_H = 470;
+
   const getNodeCoordinates = (index: number, total: number) => {
     if (total <= 3) {
-      const step = 900 / (total + 1);
-      return { x: 150 + step * (index + 1), y: 220 };
+      const step = 920 / (total + 1);
+      return { x: 140 + step * (index + 1), y: 235 };
     }
     if (total === 4) {
-      // 2x2 Clean Loop Layout with ample spacing
       const positions = [
         { x: 300, y: 120 },
         { x: 900, y: 120 },
-        { x: 900, y: 340 },
-        { x: 300, y: 340 },
+        { x: 900, y: 345 },
+        { x: 300, y: 345 },
       ];
-      return positions[index] || { x: 300 + index * 200, y: 220 };
+      return positions[index] || { x: 300 + index * 200, y: 235 };
     }
     if (total === 5) {
-      // 5-Node Industry Topology:
-      // Row 0: Node 0 (Client: 160), Node 1 (Gateway: 600), Node 2 (Compute: 1040)
-      // Row 1: Node 3 (Storage: 1040), Node 4 (Events/Queue: 600)
       const positions = [
-        { x: 160, y: 115 },
-        { x: 600, y: 115 },
-        { x: 1040, y: 115 },
-        { x: 1040, y: 345 },
+        { x: 170, y: 120 },
+        { x: 600, y: 120 },
+        { x: 1030, y: 120 },
+        { x: 1030, y: 345 },
         { x: 600, y: 345 },
       ];
-      return positions[index] || { x: 160 + index * 220, y: 220 };
+      return positions[index] || { x: 170 + index * 215, y: 235 };
     }
     if (total === 6) {
-      // 2 rows of 3:
-      // Row 0: 0 -> 1 -> 2
-      // Row 1: 5 <- 4 <- 3
       const positions = [
-        { x: 160, y: 115 },
-        { x: 600, y: 115 },
-        { x: 1040, y: 115 },
-        { x: 1040, y: 345 },
+        { x: 170, y: 120 },
+        { x: 600, y: 120 },
+        { x: 1030, y: 120 },
+        { x: 1030, y: 345 },
         { x: 600, y: 345 },
-        { x: 160, y: 345 },
+        { x: 170, y: 345 },
       ];
-      return positions[index] || { x: 160 + index * 180, y: 220 };
+      return positions[index] || { x: 170 + index * 180, y: 235 };
     }
-    // 7 or more nodes: 4 columns x 2 rows
-    const col = index % 4;
-    const row = Math.floor(index / 4);
-    const xCoords = [140, 440, 740, 1040];
-    const yCoords = [115, 345];
-    return { x: xCoords[col] || 600, y: yCoords[row] || 220 };
+    // 7 nodes: 4 on top row, 3 on bottom row (snake right -> left)
+    const positions = [
+      { x: 135, y: 120 },
+      { x: 445, y: 120 },
+      { x: 755, y: 120 },
+      { x: 1065, y: 120 },
+      { x: 1065, y: 345 },
+      { x: 755, y: 345 },
+      { x: 445, y: 345 },
+    ];
+    return positions[index] || { x: 135 + index * 160, y: 235 };
   };
 
-  // Build coordinate map
-  const nodePositions = nodes.map((n, i) => {
-    const coords = getNodeCoordinates(i, nodes.length);
-    return {
-      node: n,
-      x: coords.x,
-      y: coords.y,
-    };
-  });
-
+  const nodePositions = nodes.map((n, i) => ({
+    node: n,
+    ...getNodeCoordinates(i, nodes.length),
+  }));
   const nodePosMap = new Map(nodePositions.map((np) => [np.node.id, np]));
 
-  // Selected node
-  const currentActiveNodeId = activeStep.activeNodeId || (activeStep.activeNodeIds && activeStep.activeNodeIds[0]);
-  const activeNode = nodes.find((n) => n.id === (selectedNodeId || currentActiveNodeId)) || nodes[0];
+  // Active Focus View state (when a node is clicked)
+  const focusedNodeId = popover?.type === 'node' ? popover.nodeId : null;
+  const focusedPos = focusedNodeId ? nodePosMap.get(focusedNodeId) : undefined;
+  const focusScale = 1.24;
+  const svgTransform = focusedPos
+    ? `translate(${(VIEW_W / 2 - focusScale * focusedPos.x).toFixed(1)}px, ${(VIEW_H / 2 - focusScale * focusedPos.y).toFixed(1)}px) scale(${focusScale})`
+    : 'translate(0px, 0px) scale(1)';
+
+  // Neighbors connected to focused node
+  const connectedNodeIds = new Set<string>();
+  if (focusedNodeId) {
+    connectedNodeIds.add(focusedNodeId);
+    connections.forEach((c) => {
+      if (c.from === focusedNodeId) connectedNodeIds.add(c.to);
+      if (c.to === focusedNodeId) connectedNodeIds.add(c.from);
+    });
+  }
+
+  // Helper: check if any third node sits horizontally between two points on a given y band
+  const hasNodeBetweenX = (yBand: number, x1: number, x2: number, excludeIds: Set<string>) => {
+    const minX = Math.min(x1, x2);
+    const maxX = Math.max(x1, x2);
+    return nodePositions.some(
+      (np) =>
+        !excludeIds.has(np.node.id) &&
+        Math.abs(np.y - yBand) < HH + 24 &&
+        np.x > minX + 20 &&
+        np.x < maxX - 20
+    );
+  };
+
+  // Helper: check if any node occupies an (x, y) region
+  const hasNodeAt = (x: number, y: number, excludeIds: Set<string>) =>
+    nodePositions.some(
+      (np) => !excludeIds.has(np.node.id) && Math.abs(np.x - x) < HW + 24 && Math.abs(np.y - y) < HH + 24
+    );
+
+  // Obstacle-aware connection routing + perpendicular offset edge label placement (NEVER overlaps stroke!)
+  interface RoutedEdge {
+    conn: PipelineConnection;
+    pathD: string;
+    labelX: number;
+    labelY: number;
+    pillWidth: number;
+  }
+
+  const routedEdges: RoutedEdge[] = [];
+  connections.forEach((conn) => {
+    const src = nodePosMap.get(conn.from);
+    const dst = nodePosMap.get(conn.to);
+    if (!src || !dst) return;
+
+    const exclude = new Set([conn.from, conn.to]);
+    const dx = dst.x - src.x;
+    const dy = dst.y - src.y;
+    const labelText = (conn.label || '').trim();
+    const pillWidth = labelText ? Math.max(76, Math.round(labelText.length * 6.8 + 24)) : 0;
+
+    let pathD = '';
+    let labelX = (src.x + dst.x) / 2;
+    let labelY = (src.y + dst.y) / 2;
+
+    // Case 1: Same-Row Horizontal
+    if (Math.abs(dy) < 30) {
+      const blocked = hasNodeBetweenX(src.y, src.x, dst.x, exclude);
+      if (blocked) {
+        // Arch cleanly above top row (or below bottom row) so it never crosses the middle node
+        const isTopRow = src.y < VIEW_H / 2;
+        const laneY = isTopRow ? 34 : 434;
+        const startY = isTopRow ? src.y - HH : src.y + HH;
+        const endY = isTopRow ? dst.y - HH : dst.y + HH;
+        const r = 16;
+        const dir = dx > 0 ? 1 : -1;
+        pathD = isTopRow
+          ? `M ${src.x} ${startY} V ${laneY + r} Q ${src.x} ${laneY}, ${src.x + dir * r} ${laneY} H ${dst.x - dir * r} Q ${dst.x} ${laneY}, ${dst.x} ${laneY + r} V ${endY}`
+          : `M ${src.x} ${startY} V ${laneY - r} Q ${src.x} ${laneY}, ${src.x + dir * r} ${laneY} H ${dst.x - dir * r} Q ${dst.x} ${laneY}, ${dst.x} ${laneY - r} V ${endY}`;
+        labelX = (src.x + dst.x) / 2;
+        // Offset pill cleanly inside the gap between the arch and the row (never on the stroke)
+        labelY = isTopRow ? laneY + 21 : laneY - 21;
+      } else if (dx > 0) {
+        const startX = src.x + HW;
+        const endX = dst.x - HW;
+        pathD = `M ${startX} ${src.y} L ${endX} ${dst.y}`;
+        labelX = (startX + endX) / 2;
+        // Offset cleanly ABOVE the stroke
+        labelY = src.y - 22;
+      } else {
+        const startX = src.x - HW;
+        const endX = dst.x + HW;
+        pathD = `M ${startX} ${src.y} L ${endX} ${dst.y}`;
+        labelX = (startX + endX) / 2;
+        // Offset cleanly ABOVE the stroke (away from any lower return rail)
+        labelY = src.y - 22;
+      }
+    }
+    // Case 2: Same-Column Vertical
+    else if (Math.abs(dx) < 30) {
+      const startY = dy > 0 ? src.y + HH : src.y - HH;
+      const endY = dy > 0 ? dst.y - HH : dst.y + HH;
+      pathD = `M ${src.x} ${startY} L ${dst.x} ${endY}`;
+      // Offset pill horizontally OFF the vertical stroke (inward on right column so it never clips)
+      const offsetX = src.x > VIEW_W * 0.72 ? -(pillWidth / 2 + 16) : pillWidth / 2 + 16;
+      labelX = src.x + offsetX;
+      labelY = (startY + endY) / 2;
+    }
+    // Case 3: Bottom Row returning to Top-Left (e.g. Uber disco->telemetry, Checkout confirm->cart)
+    else if (src.y > dst.y && dx < 0) {
+      const blockedOnBottomRow = hasNodeBetweenX(src.y, src.x, dst.x, exclude) || hasNodeAt(dst.x, src.y, exclude);
+      if (blockedOnBottomRow) {
+        // Route cleanly below the bottom row along y=432 so it NEVER crosses any card or bottom-row edge
+        const railY = 432;
+        const startY = src.y + HH;
+        const targetX = dst.x;
+        const targetY = dst.y + HH;
+        const r = 16;
+        pathD = `M ${src.x} ${startY} V ${railY - r} Q ${src.x} ${railY}, ${src.x - r} ${railY} H ${targetX + r} Q ${targetX} ${railY}, ${targetX} ${railY - r} V ${targetY}`;
+        // Place pill cleanly offset ABOVE the left open half of the rail (never on the stroke!)
+        labelX = Math.max(targetX + pillWidth / 2 + 24, 340);
+        labelY = railY - 21;
+      } else {
+        // Open lower-left corner: clean L-bend from left of src to bottom of dst
+        const startX = src.x - HW;
+        const startY = src.y;
+        const targetX = dst.x;
+        const targetY = dst.y + HH;
+        const r = 18;
+        pathD = `M ${startX} ${startY} H ${targetX + r} Q ${targetX} ${startY}, ${targetX} ${startY - r} V ${targetY}`;
+        labelX = (startX + targetX) / 2;
+        // Offset cleanly BELOW the horizontal return line
+        labelY = startY + 22;
+      }
+    }
+    // Case 4: Diagonal between rows — route orthogonally through the open middle corridor (y = 232)
+    else {
+      const corridorY = 232;
+      const startY = dy > 0 ? src.y + HH : src.y - HH;
+      const endY = dy > 0 ? dst.y - HH : dst.y + HH;
+      // Offset departure slightly inward if src also has a same-column vertical connection
+      const startX = src.x + (dx > 0 ? 22 : -22);
+      const endX = dst.x;
+      const dir = endX >= startX ? 1 : -1;
+      const vDir = dy > 0 ? 1 : -1;
+      const r = 16;
+      pathD = `M ${startX} ${startY} V ${corridorY - vDir * r} Q ${startX} ${corridorY}, ${startX + dir * r} ${corridorY} H ${endX - dir * r} Q ${endX} ${corridorY}, ${endX} ${corridorY + vDir * r} V ${endY}`;
+      labelX = (startX + endX) / 2;
+      // Offset cleanly above the corridor stroke so the line never touches the pill
+      labelY = corridorY - 21;
+    }
+
+    routedEdges.push({ conn, pathD, labelX, labelY, pillWidth });
+  });
+
+  // Gentle de-collision pass so no two edge pills ever overlap each other
+  const PILL_H = 24;
+  for (let i = 0; i < routedEdges.length; i++) {
+    for (let j = 0; j < i; j++) {
+      const a = routedEdges[i];
+      const b = routedEdges[j];
+      if (!a.pillWidth || !b.pillWidth) continue;
+      const overlapX = Math.abs(a.labelX - b.labelX) < (a.pillWidth + b.pillWidth) / 2 + 8;
+      const overlapY = Math.abs(a.labelY - b.labelY) < PILL_H + 6;
+      if (overlapX && overlapY) {
+        a.labelY += a.labelY <= b.labelY ? -(PILL_H + 8) : PILL_H + 8;
+      }
+    }
+  }
 
   // Helper icon selection
   const getNodeIcon = (node: PipelineNode) => {
     const t = (node.tier || '').toLowerCase();
     const l = (node.label || '').toLowerCase();
     const tg = (node.tag || '').toLowerCase();
-    if (t.includes('client') || l.includes('prompt') || l.includes('sdk') || l.includes('user') || tg.includes('client')) return Globe;
-    if (t.includes('gateway') || l.includes('auth') || l.includes('envoy') || tg.includes('gateway') || tg.includes('idempotency')) return Shield;
-    if (t.includes('compute') || l.includes('engine') || l.includes('llm') || tg.includes('reasoning') || tg.includes('switch')) return Cpu;
-    if (t.includes('cache') || l.includes('redis') || tg.includes('cache') || tg.includes('in-memory')) return Zap;
-    if (t.includes('storage') || l.includes('ledger') || l.includes('db') || tg.includes('storage') || tg.includes('ledger')) return Database;
-    if (t.includes('event') || l.includes('webhook') || l.includes('stream') || tg.includes('webhook') || tg.includes('async')) return Radio;
+    if (t.includes('client') || l.includes('prompt') || l.includes('sdk') || l.includes('user') || l.includes('app') || tg.includes('client'))
+      return Globe;
+    if (t.includes('gateway') || l.includes('auth') || l.includes('envoy') || l.includes('passkey') || tg.includes('gateway') || tg.includes('guard'))
+      return Shield;
+    if (t.includes('compute') || l.includes('engine') || l.includes('llm') || l.includes('match') || tg.includes('reasoning') || tg.includes('switch'))
+      return Cpu;
+    if (t.includes('cache') || l.includes('redis') || l.includes('pay') || tg.includes('cache'))
+      return Zap;
+    if (t.includes('storage') || l.includes('ledger') || l.includes('db') || l.includes('s3') || tg.includes('storage') || tg.includes('ledger'))
+      return Database;
+    if (t.includes('event') || l.includes('webhook') || l.includes('stream') || l.includes('kafka') || tg.includes('event'))
+      return Radio;
     if (l.includes('export') || l.includes('json') || tg.includes('json')) return HardDrive;
-    if (l.includes('react') || tg.includes('render')) return Globe;
     return Server;
   };
 
-  const getTierColor = (node: PipelineNode) => {
+  const getIconAccent = (node: PipelineNode, isHighlighted: boolean) => {
+    if (isHighlighted) {
+      return 'bg-blue-500/20 text-blue-300 border-blue-400/50';
+    }
     const t = (node.tier || '').toLowerCase();
-    const tg = (node.tag || '').toLowerCase();
-    if (t.includes('client') || tg.includes('client') || tg.includes('user')) return 'text-sky-400 bg-sky-950/40 border-sky-800/60';
-    if (t.includes('gateway') || tg.includes('gateway') || tg.includes('idempotency')) return 'text-indigo-400 bg-indigo-950/40 border-indigo-800/60';
-    if (t.includes('compute') || tg.includes('reasoning') || tg.includes('switch')) return 'text-blue-400 bg-blue-950/40 border-blue-800/60';
-    if (t.includes('cache') || tg.includes('cache') || tg.includes('in-memory')) return 'text-amber-400 bg-amber-950/40 border-amber-800/60';
-    if (t.includes('storage') || tg.includes('ledger') || tg.includes('storage')) return 'text-emerald-400 bg-emerald-950/40 border-emerald-800/60';
-    if (t.includes('event') || tg.includes('webhook') || tg.includes('async')) return 'text-purple-400 bg-purple-950/40 border-purple-800/60';
-    return 'text-zinc-300 bg-zinc-800/60 border-zinc-700/60';
+    if (t.includes('client')) return 'bg-sky-950/60 text-sky-400 border-sky-800/60';
+    if (t.includes('gateway')) return 'bg-indigo-950/60 text-indigo-400 border-indigo-800/60';
+    if (t.includes('compute')) return 'bg-blue-950/60 text-blue-400 border-blue-800/60';
+    if (t.includes('cache')) return 'bg-amber-950/60 text-amber-400 border-amber-800/60';
+    if (t.includes('storage')) return 'bg-emerald-950/60 text-emerald-400 border-emerald-800/60';
+    if (t.includes('event')) return 'bg-purple-950/60 text-purple-400 border-purple-800/60';
+    return 'bg-zinc-800/80 text-zinc-300 border-zinc-700/60';
   };
 
-  // Pure geometry path routing between nodes that GUARANTEES zero card overlap
-  const routeConnection = (src: { x: number; y: number }, dst: { x: number; y: number }) => {
-    const dx = dst.x - src.x;
-    const dy = dst.y - src.y;
+  // Resolve detail popover content (node or step)
+  const popoverNode: PipelineNode | null =
+    popover?.type === 'node'
+      ? nodes.find((n) => n.id === popover.nodeId) || null
+      : popover?.type === 'step'
+      ? (() => {
+          const st = steps.find((s) => s.stepNumber === popover.stepNumber) || activeStep;
+          const targetId = st.activeNodeId || (st.activeNodeIds && st.activeNodeIds[0]);
+          return (
+            nodes.find((n) => n.id === targetId) ||
+            nodes.find((n) => n.activeInSteps.includes(st.stepNumber)) ||
+            null
+          );
+        })()
+      : null;
 
-    // 1. Same-Row Horizontal Connection (e.g. Node 0 -> Node 1, Node 1 -> Node 2)
-    if (Math.abs(dy) < 30) {
-      if (dx > 0) {
-        // Flowing Right
-        const startX = src.x + HW;
-        const endX = dst.x - HW;
-        return {
-          pathD: `M ${startX} ${src.y} L ${endX} ${dst.y}`,
-          labelX: (startX + endX) / 2,
-          labelY: src.y,
-        };
-      } else {
-        // Flowing Left (e.g. Node 3 -> Node 4 on Row 1)
-        const startX = src.x - HW;
-        const endX = dst.x + HW;
-        return {
-          pathD: `M ${startX} ${src.y} L ${endX} ${dst.y}`,
-          labelX: (startX + endX) / 2,
-          labelY: src.y,
-        };
-      }
-    }
+  const popoverStep: PipelineStep | null =
+    popover?.type === 'step'
+      ? steps.find((s) => s.stepNumber === popover.stepNumber) || activeStep
+      : popover?.type === 'node' && popoverNode
+      ? findStepForNode(popoverNode)
+      : null;
 
-    // 2. Same-Column Vertical Connection (e.g. Node 2 at Col 2 down to Node 3 at Col 2)
-    if (Math.abs(dx) < 30) {
-      if (dy > 0) {
-        // Top to Bottom
-        const startY = src.y + HH;
-        const endY = dst.y - HH;
-        return {
-          pathD: `M ${src.x} ${startY} L ${dst.x} ${endY}`,
-          labelX: src.x,
-          labelY: (startY + endY) / 2,
-        };
-      } else {
-        // Bottom to Top
-        const startY = src.y - HH;
-        const endY = dst.y + HH;
-        return {
-          pathD: `M ${src.x} ${startY} L ${dst.x} ${endY}`,
-          labelX: src.x,
-          labelY: (startY + endY) / 2,
-        };
-      }
-    }
-
-    // 3. Bottom Row returning to Top Left (e.g. Webhook at 600, 345 back to Client at 160, 115)
-    if (src.y > dst.y && dx < 0) {
-      // Exits left of src at (src.x - HW, src.y)
-      // Travels horizontally left across the empty Col 0, Row 1 space to dst.x (160)
-      // Curves up and connects cleanly to bottom connector of dst at (dst.x, dst.y + HH)
-      const startX = src.x - HW;
-      const startY = src.y;
-      const targetX = dst.x;
-      const targetY = dst.y + HH;
-      const radius = 18;
-      const pathD = `M ${startX} ${startY} H ${targetX + radius} Q ${targetX} ${startY}, ${targetX} ${startY - radius} V ${targetY}`;
-      return {
-        pathD,
-        labelX: (startX + targetX) / 2,
-        labelY: startY,
-      };
-    }
-
-    // 4. Any other diagonal (smooth stepped curve)
-    const startX = dx > 0 ? src.x + HW : src.x - HW;
-    const startY = src.y;
-    const endX = dst.x;
-    const endY = dy > 0 ? dst.y - HH : dst.y + HH;
-    const midX = (startX + endX) / 2;
-    const pathD = `M ${startX} ${startY} C ${midX} ${startY}, ${midX} ${endY}, ${endX} ${endY}`;
-    return {
-      pathD,
-      labelX: midX,
-      labelY: (startY + endY) / 2,
-    };
-  };
+  const popoverIncoming = popoverNode ? connections.filter((c) => c.to === popoverNode.id) : [];
+  const popoverOutgoing = popoverNode ? connections.filter((c) => c.from === popoverNode.id) : [];
+  const popoverWhy = popoverStep ? getStepWhy(popoverStep) : '';
+  const popoverWatchOut = popoverStep ? getStepWatchOut(popoverStep) : '';
 
   return (
-    <div className="w-full flex flex-col gap-6 font-sans">
-      {/* Visual System Architecture Diagram Container */}
-      <div className="relative w-full rounded-2xl bg-[#141416] border border-zinc-800/80 p-4 sm:p-6 flex flex-col justify-between overflow-hidden shadow-2xl">
-        {/* Subtle Architecture Grid Pattern Background */}
+    <div ref={cardRef} className="w-full flex flex-col gap-5 font-sans relative">
+      {/* Page-Wide Dim Backdrop when Detail Popover / Focus View is open */}
+      {popover && (
         <div
-          className="absolute inset-0 opacity-[0.035] pointer-events-none"
+          onClick={() => setPopover(null)}
+          className="fixed inset-0 z-[55] bg-black/70 backdrop-blur-[2px] transition-opacity duration-200 cursor-pointer"
+          aria-label="Close detail popover"
+        />
+      )}
+
+      {/* Diagram Container (elevated above dim backdrop when Focus View / Popover is open) */}
+      <div
+        className={`relative w-full rounded-2xl bg-[#131316] border p-4 sm:p-6 flex flex-col transition-all duration-300 ${
+          popover
+            ? 'z-[60] border-blue-500/50 shadow-[0_0_50px_-12px_rgba(59,130,246,0.35)]'
+            : 'border-zinc-800/80 shadow-xl'
+        }`}
+      >
+        {/* Subtle Dot Grid Background */}
+        <div
+          className="absolute inset-0 opacity-[0.03] pointer-events-none rounded-2xl"
           style={{
-            backgroundImage: `radial-gradient(#ffffff 1px, transparent 1px)`,
+            backgroundImage: 'radial-gradient(#ffffff 1px, transparent 1px)',
             backgroundSize: '24px 24px',
           }}
         />
 
-        {/* Diagram Top Bar: Architecture Tier Badges & Active Step Indicator */}
-        <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 mb-3">
-          <div className="flex items-center gap-2">
-            <span className="flex h-2 w-2 relative">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75" />
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500" />
-            </span>
-            <span className="text-xs font-mono font-medium tracking-wider text-zinc-400 uppercase">
-              Topology: {pipeline?.architectureTierLabels?.join('  •  ') || 'Distributed System Pipeline'}
-            </span>
-          </div>
+        {/* Quiet Top Controls Row (No TOPOLOGY line, no badge clutter) */}
+        <div className="relative z-10 flex items-center justify-between gap-3 mb-2">
+          <span className="text-xs text-zinc-400">
+            {focusedNodeId
+              ? 'Focus View — click backdrop or press Esc to return'
+              : 'Click any node to inspect details'}
+          </span>
 
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] font-mono px-2.5 py-1 rounded-full bg-zinc-800/80 border border-zinc-700/80 text-zinc-300">
-              Active Stage: Step {currentStepIdx} of {steps.length}
-            </span>
-            <button
-              onClick={() => setIsPlaying(!isPlaying)}
-              className="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-mono flex items-center gap-1.5 transition-colors cursor-pointer"
-              title={isPlaying ? 'Pause replay' : 'Auto-advance replay'}
-            >
-              {isPlaying ? <Pause className="w-3 h-3 text-amber-400" /> : <Play className="w-3 h-3 text-emerald-400" />}
-              <span>{isPlaying ? 'Pause' : 'Replay'}</span>
-            </button>
+          <div className="flex items-center gap-3 shrink-0">
+            {focusedNodeId ? (
+              <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-0.5 bg-zinc-900 border border-zinc-800 rounded-lg p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => handleCyclePopoverNode(-1)}
+                    className="p-1.5 rounded-md hover:bg-zinc-800 text-zinc-300 hover:text-white transition-colors cursor-pointer"
+                    aria-label="Previous node"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                  </button>
+                  <span className="text-[11px] font-mono tabular-nums text-zinc-400 px-1.5">
+                    {nodes.findIndex((n) => n.id === focusedNodeId) + 1}/{nodes.length}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleCyclePopoverNode(1)}
+                    className="p-1.5 rounded-md hover:bg-zinc-800 text-zinc-300 hover:text-white transition-colors cursor-pointer"
+                    aria-label="Next node"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPopover(null)}
+                  className="px-2.5 py-1.5 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>Done</span>
+                </button>
+              </div>
+            ) : (
+              <>
+                <span className="text-xs font-mono tabular-nums text-zinc-400 whitespace-nowrap">
+                  Step {currentStepIdx} / {steps.length}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setIsPlaying(!isPlaying)}
+                  className="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-200 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  {isPlaying ? (
+                    <Pause className="w-3 h-3 text-amber-400" />
+                  ) : (
+                    <Play className="w-3 h-3 text-emerald-400" />
+                  )}
+                  <span>{isPlaying ? 'Pause' : 'Play'}</span>
+                </button>
+              </>
+            )}
           </div>
         </div>
 
-        {/* Responsive Vector Architecture Canvas (Locked 1200:460 Aspect Ratio) */}
-        <div className="relative w-full overflow-x-auto no-scrollbar">
+        {/* Vector Diagram Canvas (1200 x 470, 3 explicit SVG paint layers so edge pills are NEVER struck through) */}
+        <div
+          className="relative w-full overflow-x-auto no-scrollbar rounded-xl"
+          onClick={(e) => {
+            if (popover && e.target === e.currentTarget) {
+              setPopover(null);
+            }
+          }}
+        >
           <svg
-            className="w-full h-auto min-w-[720px] sm:min-w-0"
-            viewBox="0 0 1200 460"
+            className="w-full h-auto min-w-[760px] sm:min-w-0"
+            viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
             preserveAspectRatio="xMidYMid meet"
+            onClick={(e) => {
+              if (popover && (e.target as Element).tagName.toLowerCase() === 'svg') {
+                setPopover(null);
+              }
+            }}
           >
             <style>{`
-              @keyframes pulseDash {
+              @keyframes flowDash {
                 from { stroke-dashoffset: 0; }
-                to { stroke-dashoffset: -32; }
+                to { stroke-dashoffset: -28; }
               }
-              .pulse-flow-wire {
-                animation: pulseDash 1.2s linear infinite;
+              .flow-pulse-wire {
+                animation: flowDash 1.2s linear infinite;
               }
             `}</style>
 
             <defs>
-              {/* Inactive Line Arrow */}
               <marker
                 id={`arrow-dim-${componentId}`}
                 viewBox="0 0 10 10"
-                refX="7"
+                refX="8"
                 refY="5"
                 markerWidth="6"
                 markerHeight="6"
                 orient="auto"
               >
-                <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#3f3f46" />
+                <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#52525b" />
               </marker>
-
-              {/* Active Glowing Flow Arrow */}
               <marker
                 id={`arrow-active-${componentId}`}
                 viewBox="0 0 10 10"
-                refX="7"
+                refX="8"
                 refY="5"
                 markerWidth="7"
                 markerHeight="7"
                 orient="auto"
               >
-                <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#60a5fa" />
+                <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#60a5fa" />
               </marker>
-
-              {/* Active Pulse Glow Filter */}
-              <filter id={`glow-${componentId}`} x="-20%" y="-20%" width="140%" height="140%">
-                <feGaussianBlur stdDeviation="3" result="blur" />
-                <feComposite in="SourceGraphic" in2="blur" operator="over" />
+              <filter id={`pill-shadow-${componentId}`} x="-15%" y="-25%" width="130%" height="160%">
+                <feDropShadow dx="0" dy="2" stdDeviation="2.5" floodColor="#000000" floodOpacity="0.65" />
               </filter>
             </defs>
 
-            {/* 1. Connection Lines & Animated Flow Pulses */}
-            {connections.map((conn, idx) => {
-              const src = nodePosMap.get(conn.from);
-              const dst = nodePosMap.get(conn.to);
-              if (!src || !dst) return null;
+            {/* Camera Transform Group for Focus View */}
+            <g
+              style={{
+                transform: svgTransform,
+                transformOrigin: '0px 0px',
+                transition: 'transform 380ms cubic-bezier(0.22, 1, 0.36, 1)',
+              }}
+            >
+              {/* LAYER 1: Connection Strokes Only */}
+              {routedEdges.map(({ conn, pathD }, idx) => {
+                const src = nodePosMap.get(conn.from);
+                const dst = nodePosMap.get(conn.to);
+                if (!src || !dst) return null;
 
-              const isSrcActive = src.node.activeInSteps.includes(currentStepIdx);
-              const isDstActive = dst.node.activeInSteps.includes(currentStepIdx);
-              const isFlowActive = isSrcActive || isDstActive;
+                const isConnectedToFocused =
+                  focusedNodeId !== null && (conn.from === focusedNodeId || conn.to === focusedNodeId);
+                const isStepFlow =
+                  src.node.activeInSteps.includes(currentStepIdx) ||
+                  dst.node.activeInSteps.includes(currentStepIdx);
+                const isActive = focusedNodeId ? isConnectedToFocused : isStepFlow;
+                const edgeOpacity = focusedNodeId ? (isConnectedToFocused ? 0.95 : 0.12) : 1;
 
-              const route = routeConnection(src, dst);
-              const pillWidth = Math.min(160, Math.max(88, (conn.label?.length || 8) * 6.6 + 22));
-
-              return (
-                <g key={`conn-${idx}`}>
-                  {/* Base Wire Path */}
-                  <path
-                    d={route.pathD}
-                    fill="none"
-                    stroke={isFlowActive ? '#3b82f6' : '#27272a'}
-                    strokeWidth={isFlowActive ? 2 : 1.5}
-                    strokeDasharray={conn.style === 'dashed' || !isFlowActive ? '4 4' : undefined}
-                    markerEnd={`url(#${isFlowActive ? `arrow-active-${componentId}` : `arrow-dim-${componentId}`})`}
-                    className="transition-colors duration-300"
-                  />
-
-                  {/* Active Flow Animated Pulse Effect */}
-                  {isFlowActive && (
-                    <path
-                      d={route.pathD}
-                      fill="none"
-                      stroke="#93c5fd"
-                      strokeWidth={2.5}
-                      strokeDasharray="6 10"
-                      filter={`url(#glow-${componentId})`}
-                      className="pulse-flow-wire"
-                    />
-                  )}
-
-                  {/* Protocol / Flow Label Pill (Opaque dark background with exact padding) */}
-                  {conn.label && (
-                    <g transform={`translate(${route.labelX}, ${route.labelY})`}>
-                      <rect
-                        x={-pillWidth / 2}
-                        y="-11"
-                        width={pillWidth}
-                        height="22"
-                        rx="11"
-                        fill="#121216"
-                        stroke={isFlowActive ? '#3b82f6' : '#2e2e38'}
-                        strokeWidth="1.2"
-                      />
-                      <text
-                        x="0"
-                        y="3.5"
-                        textAnchor="middle"
-                        fill={isFlowActive ? '#93c5fd' : '#8e8ea0'}
-                        fontSize="9.5"
-                        fontWeight="600"
-                        letterSpacing="0.02em"
-                        className="font-mono select-none"
-                      >
-                        {conn.label}
-                      </text>
-                    </g>
-                  )}
-                </g>
-              );
-            })}
-
-            {/* 2. Interactive Node Cards (Rendered with foreignObject for 1:1 Vector Alignment) */}
-            {nodePositions.map(({ node, x, y }) => {
-              const isStepActive = node.activeInSteps.includes(currentStepIdx);
-              const isSelected = selectedNodeId === node.id || (!selectedNodeId && isStepActive);
-              const Icon = getNodeIcon(node);
-              const tierBadgeStyle = getTierColor(node);
-
-              return (
-                <foreignObject
-                  key={node.id}
-                  x={x - HW}
-                  y={y - HH}
-                  width={CARD_W}
-                  height={CARD_H}
-                  className="overflow-visible"
-                >
-                  <div
-                    onClick={() => setSelectedNodeId(node.id)}
-                    className={`w-full h-full p-3 rounded-2xl border transition-all duration-300 cursor-pointer select-none flex flex-col justify-between ${
-                      isStepActive
-                        ? 'bg-[#121929] border-blue-500 shadow-xl shadow-blue-500/25 ring-1 ring-blue-400/50'
-                        : isSelected
-                        ? 'bg-[#181820] border-zinc-600 shadow-md'
-                        : 'bg-[#141418] border-zinc-800 hover:border-zinc-700 hover:bg-[#18181e]'
-                    }`}
+                return (
+                  <g
+                    key={`stroke-${idx}`}
+                    style={{ opacity: edgeOpacity, transition: 'opacity 250ms ease' }}
                   >
-                    {/* Top Row: Icon + Tag + Active Beacon */}
-                    <div className="flex items-center justify-between gap-1.5">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <div
-                          className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 ${
-                            isStepActive
-                              ? 'bg-blue-600/30 text-blue-300 border border-blue-500/50'
-                              : 'bg-zinc-800 text-zinc-400'
+                    <path
+                      d={pathD}
+                      fill="none"
+                      stroke={isActive ? '#3b82f6' : '#32323a'}
+                      strokeWidth={isActive ? 2.2 : 1.5}
+                      strokeDasharray={conn.style === 'dashed' || !isActive ? '4 4' : undefined}
+                      markerEnd={`url(#${isActive ? `arrow-active-${componentId}` : `arrow-dim-${componentId}`})`}
+                    />
+                    {isActive && (
+                      <path
+                        d={pathD}
+                        fill="none"
+                        stroke="#93c5fd"
+                        strokeWidth={2}
+                        strokeDasharray="5 9"
+                        className="flow-pulse-wire"
+                      />
+                    )}
+                  </g>
+                );
+              })}
+
+              {/* LAYER 2: Minimalist Node Cards (ONLY Icon + Label + at most one Metric) */}
+              {nodePositions.map(({ node, x, y }) => {
+                const isStepActive = node.activeInSteps.includes(currentStepIdx);
+                const isFocused = focusedNodeId === node.id;
+                const isNeighbor = focusedNodeId !== null && connectedNodeIds.has(node.id) && !isFocused;
+                const isDimmed = focusedNodeId !== null && !isFocused;
+                const Icon = getNodeIcon(node);
+                const metricText = cleanMetric(node.metric);
+                const isHighlighted = isFocused || (!focusedNodeId && isStepActive);
+
+                const nodeOpacity = isFocused ? 1 : isNeighbor ? 0.4 : isDimmed ? 0.14 : 1;
+
+                return (
+                  <foreignObject
+                    key={node.id}
+                    x={x - HW}
+                    y={y - HH}
+                    width={CARD_W}
+                    height={CARD_H}
+                    className="overflow-visible"
+                    style={{ opacity: nodeOpacity, transition: 'opacity 250ms ease' }}
+                  >
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleNodeClick(node);
+                      }}
+                      className={`w-full h-full px-3.5 py-3 rounded-xl border text-left transition-all duration-200 cursor-pointer select-none flex items-center gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+                        isFocused
+                          ? 'bg-[#121d30] border-blue-400 shadow-lg shadow-blue-500/25 ring-1 ring-blue-400/50'
+                          : isStepActive && !focusedNodeId
+                          ? 'bg-[#131b2b] border-blue-500/80 shadow-md shadow-blue-500/15'
+                          : 'bg-[#18181c] border-zinc-800 hover:border-zinc-600 hover:bg-[#1d1d22]'
+                      }`}
+                    >
+                      {/* Icon */}
+                      <div
+                        className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 transition-colors ${getIconAccent(
+                          node,
+                          isHighlighted
+                        )}`}
+                      >
+                        <Icon className="w-4 h-4" />
+                      </div>
+
+                      {/* Label + at most one short metric (standalone, no Telemetry: prefix) */}
+                      <div className="min-w-0 flex-1 flex flex-col justify-center gap-0.5">
+                        <span
+                          className={`text-[13px] font-semibold leading-tight ${
+                            isHighlighted ? 'text-white' : 'text-zinc-100'
                           }`}
                         >
-                          <Icon className="w-3 h-3" />
-                        </div>
-                        {node.tag && (
+                          {node.label}
+                        </span>
+                        {metricText && (
                           <span
-                            className={`text-[9px] font-mono uppercase px-1.5 py-0.5 rounded border font-medium truncate ${tierBadgeStyle}`}
+                            className={`text-[11px] font-mono tabular-nums leading-tight ${
+                              isHighlighted ? 'text-blue-300' : 'text-zinc-400'
+                            }`}
                           >
-                            {node.tag}
+                            {metricText}
                           </span>
                         )}
                       </div>
+                    </button>
+                  </foreignObject>
+                );
+              })}
 
-                      {isStepActive && (
-                        <span className="flex h-2 w-2 relative shrink-0">
-                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75" />
-                          <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500" />
-                        </span>
-                      )}
-                    </div>
+              {/* LAYER 3: Opaque Edge Label Pills (rendered LAST and offset from every stroke) */}
+              {routedEdges.map(({ conn, labelX, labelY, pillWidth }, idx) => {
+                if (!conn.label || !pillWidth) return null;
+                const src = nodePosMap.get(conn.from);
+                const dst = nodePosMap.get(conn.to);
+                if (!src || !dst) return null;
 
-                    {/* Middle: Title & Subtitle */}
-                    <div className="flex flex-col my-auto">
-                      <div
-                        className={`text-[12px] font-bold leading-tight truncate ${
-                          isStepActive ? 'text-white' : 'text-zinc-200'
-                        }`}
-                        title={node.label}
-                      >
-                        {node.label}
-                      </div>
-                      <div
-                        className="text-[10px] text-zinc-400 font-mono mt-0.5 truncate"
-                        title={node.subLabel}
-                      >
-                        {node.subLabel}
-                      </div>
-                    </div>
+                const isConnectedToFocused =
+                  focusedNodeId !== null && (conn.from === focusedNodeId || conn.to === focusedNodeId);
+                const isStepFlow =
+                  src.node.activeInSteps.includes(currentStepIdx) ||
+                  dst.node.activeInSteps.includes(currentStepIdx);
+                const isActive = focusedNodeId ? isConnectedToFocused : isStepFlow;
+                const pillOpacity = focusedNodeId ? (isConnectedToFocused ? 1 : 0.12) : 1;
 
-                    {/* Bottom: Telemetry SLA */}
-                    {node.metric && (
-                      <div className="pt-1 border-t border-zinc-800/80 flex items-center gap-1.5 text-[9.5px] font-mono overflow-hidden">
-                        <span className="text-zinc-500 shrink-0">Telemetry:</span>
-                        <span
-                          className={`font-semibold truncate ${
-                            isStepActive ? 'text-blue-300' : 'text-zinc-300'
-                          }`}
-                          title={node.metric}
-                        >
-                          {node.metric}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                </foreignObject>
-              );
-            })}
+                return (
+                  <g
+                    key={`pill-${idx}`}
+                    transform={`translate(${labelX}, ${labelY})`}
+                    style={{ opacity: pillOpacity, transition: 'opacity 250ms ease' }}
+                    filter={`url(#pill-shadow-${componentId})`}
+                  >
+                    <rect
+                      x={-pillWidth / 2}
+                      y={-PILL_H / 2}
+                      width={pillWidth}
+                      height={PILL_H}
+                      rx={PILL_H / 2}
+                      fill="#121216"
+                      fillOpacity={1}
+                      stroke={isActive ? '#3b82f6' : '#35353f'}
+                      strokeWidth="1.25"
+                    />
+                    <text
+                      x="0"
+                      y="3.5"
+                      textAnchor="middle"
+                      fill={isActive ? '#bfdbfe' : '#d4d4d8'}
+                      fontSize="10"
+                      fontWeight="600"
+                      letterSpacing="0.01em"
+                      className="font-mono select-none"
+                    >
+                      {conn.label}
+                    </text>
+                  </g>
+                );
+              })}
+            </g>
           </svg>
         </div>
+
+        {/* Detail Popover (Opened by clicking a node OR pressing "Why?" on a step) */}
+        {popover && (popoverNode || popoverStep) && (
+          <div
+            role="dialog"
+            aria-label={popover.type === 'node' && popoverNode ? `${popoverNode.label} details` : 'Step details'}
+            className="relative z-20 mt-4 rounded-xl bg-[#0f1014] border border-zinc-700/90 p-4 sm:p-5 shadow-2xl flex flex-col gap-4"
+          >
+            {/* Popover Header */}
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex items-start gap-3 min-w-0">
+                {popoverNode && (() => {
+                  const PopIcon = getNodeIcon(popoverNode);
+                  return (
+                    <div
+                      className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 mt-0.5 ${getIconAccent(
+                        popoverNode,
+                        true
+                      )}`}
+                    >
+                      <PopIcon className="w-4 h-4" />
+                    </div>
+                  );
+                })()}
+                <div className="flex flex-col gap-0.5 min-w-0">
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                    <h4 className="text-sm sm:text-base font-semibold text-white">
+                      {popover.type === 'node' && popoverNode
+                        ? popoverNode.label
+                        : popoverStep
+                        ? `${popoverStep.stepNumber}. ${popoverStep.stepTitle}`
+                        : ''}
+                    </h4>
+                    {popoverNode && cleanMetric(popoverNode.metric) && (
+                      <>
+                        <span className="text-zinc-600" aria-hidden="true">·</span>
+                        <span className="text-xs font-mono tabular-nums text-blue-300">
+                          {cleanMetric(popoverNode.metric)}
+                        </span>
+                      </>
+                    )}
+                    {popover.type === 'step' && popoverStep?.latency && (
+                      <>
+                        <span className="text-zinc-600" aria-hidden="true">·</span>
+                        <span className="text-xs font-mono tabular-nums text-zinc-400">
+                          {popoverStep.latency}
+                        </span>
+                      </>
+                    )}
+                  </div>
+
+                  {/* Node subLabel moved into popover */}
+                  {popoverNode?.subLabel && (
+                    <p className="text-xs sm:text-sm text-zinc-400 leading-snug">
+                      {popover.type === 'step' && popoverNode
+                        ? `${popoverNode.label} — ${popoverNode.subLabel}`
+                        : popoverNode.subLabel}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setPopover(null)}
+                className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+                aria-label="Close details"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Technical Specs (moved from default view into popover; clean unboxed separators) */}
+            {popoverNode?.technicalSpecs && popoverNode.technicalSpecs.length > 0 && (
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-mono text-zinc-300">
+                <span className="text-zinc-500">Details:</span>
+                {popoverNode.technicalSpecs
+                  .slice(0, TEXT_BUDGET.maxChipsPerNode)
+                  .map((spec, sIdx, arr) => (
+                    <React.Fragment key={sIdx}>
+                      <span>{spec}</span>
+                      {sIdx < arr.length - 1 && (
+                        <span className="text-zinc-600" aria-hidden="true">·</span>
+                      )}
+                    </React.Fragment>
+                  ))}
+              </div>
+            )}
+
+            {/* Incoming & Outgoing Verb Flows (shown when inspecting a node) */}
+            {popover.type === 'node' && (popoverIncoming.length > 0 || popoverOutgoing.length > 0) && (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs font-mono text-zinc-300">
+                {popoverIncoming.map((c, i) => (
+                  <span key={`in-${i}`} className="inline-flex items-center gap-1.5">
+                    <span className="text-zinc-500">{nodePosMap.get(c.from)?.node.label || c.from}</span>
+                    <ArrowRight className="w-3 h-3 text-blue-400" />
+                    <span className="text-blue-300">{c.label || 'flows to'}</span>
+                  </span>
+                ))}
+                {popoverOutgoing.map((c, i) => (
+                  <span key={`out-${i}`} className="inline-flex items-center gap-1.5">
+                    <span className="text-emerald-300">{c.label || 'flows to'}</span>
+                    <ArrowRight className="w-3 h-3 text-emerald-400" />
+                    <span className="text-zinc-200">{nodePosMap.get(c.to)?.node.label || c.to}</span>
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {/* Schema-driven Why (always) & Watch out (optional, only rendered if present) */}
+            {(popoverWhy || popoverWatchOut) && (
+              <div
+                className={`grid grid-cols-1 ${
+                  popoverWhy && popoverWatchOut ? 'md:grid-cols-2' : ''
+                } gap-4 pt-3 border-t border-zinc-800/80`}
+              >
+                {popoverWhy && (
+                  <div className="flex flex-col gap-1">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
+                      <Lightbulb className="w-3.5 h-3.5 shrink-0" />
+                      <span>Why</span>
+                    </div>
+                    <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
+                      {popoverWhy}
+                    </p>
+                  </div>
+                )}
+
+                {popoverWatchOut && (
+                  <div className="flex flex-col gap-1">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-400">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                      <span>Watch out</span>
+                    </div>
+                    <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
+                      {popoverWatchOut}
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
-      {/* Stepper Control & Deep Architectural Inspection Block */}
-      <div className="rounded-2xl bg-[#161619] border border-zinc-800/80 p-5 sm:p-6 flex flex-col gap-5 shadow-xl">
-        {/* Step Numbers & Navigation Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-800/80 pb-4">
-          {/* Step Pill Tabs */}
-          <div className="flex flex-wrap items-center gap-2">
+      {/* Default View Step Bar: Tabs + One Sentence Per Step + "Why?" Button */}
+      <div
+        className={`rounded-2xl bg-[#151518] border border-zinc-800/80 p-4 sm:p-5 flex flex-col gap-4 transition-opacity duration-200 ${
+          popover?.type === 'node' ? 'opacity-20 pointer-events-none select-none' : 'opacity-100'
+        }`}
+      >
+        {/* Step Tabs & Prev/Next Controls */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-1.5">
             {steps.map((st) => {
               const isActive = st.stepNumber === currentStepIdx;
-              const shortTitle = st.stepTitle.replace(/Step \d+:\s*/, '').split(' ')[0];
+              const tabLabel = st.shortName || st.tag || `Step ${st.stepNumber}`;
               return (
                 <button
                   key={st.stepNumber}
+                  type="button"
                   onClick={() => {
                     setCurrentStepIdx(st.stepNumber);
                     setIsPlaying(false);
+                    if (popover?.type === 'step') {
+                      setPopover({ type: 'step', stepNumber: st.stepNumber });
+                    }
                   }}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                     isActive
-                      ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30 ring-1 ring-blue-400/30'
-                      : 'text-zinc-400 hover:text-white hover:bg-zinc-800/60 bg-zinc-900/60 border border-zinc-800/60'
+                      ? 'bg-blue-600 text-white shadow-sm'
+                      : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/80 bg-zinc-900/70 border border-zinc-800/70'
                   }`}
                 >
-                  <span className={`w-4 h-4 rounded-full text-[10px] flex items-center justify-center ${isActive ? 'bg-white text-blue-700 font-bold' : 'bg-zinc-800 text-zinc-400'}`}>
-                    {st.stepNumber}
+                  <span className="font-mono tabular-nums text-[11px] opacity-80">
+                    {st.stepNumber}.
                   </span>
-                  <span>{shortTitle}</span>
+                  <span>{tabLabel}</span>
                 </button>
               );
             })}
           </div>
 
-          {/* Prev / Next Action Buttons */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
+              type="button"
               onClick={handlePrev}
               disabled={currentStepIdx === 1}
-              className="px-3.5 py-1.5 rounded-xl text-xs font-medium text-zinc-400 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer bg-zinc-800/60 hover:bg-zinc-800 border border-zinc-700/60 flex items-center gap-1"
+              className="px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-300 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 flex items-center gap-1 whitespace-nowrap"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Previous</span>
+              <span>Prev</span>
             </button>
             <button
+              type="button"
               onClick={handleNext}
-              className="px-4 py-1.5 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white transition-all shadow-md shadow-blue-600/20 cursor-pointer flex items-center gap-1"
+              className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white transition-colors cursor-pointer flex items-center gap-1 whitespace-nowrap"
             >
-              <span>{currentStepIdx === steps.length ? 'Restart Step 1' : 'Next Step'}</span>
+              <span>{currentStepIdx === steps.length ? 'Restart' : 'Next'}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
 
-        {/* Step Details & Deep Architectural Rationale Box */}
-        <div className="p-4 sm:p-5 rounded-xl bg-[#111114] border border-zinc-800/80 flex flex-col gap-3 relative">
-          {/* Step Header */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <span className="w-6 h-6 rounded-lg bg-blue-900/40 border border-blue-500/40 text-blue-300 text-xs font-bold font-mono flex items-center justify-center">
-                {activeStep.stepNumber}
+        {/* Single-Sentence Step Summary + Inline "Why?" Trigger */}
+        <div className="pt-3.5 border-t border-zinc-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex flex-col gap-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span className="text-xs font-mono tabular-nums text-blue-400 font-semibold">
+                {activeStep.stepNumber}.
               </span>
-              <h4 className="text-sm sm:text-base font-bold text-white tracking-tight">
+              <h4 className="text-sm font-semibold text-white">
                 {activeStep.stepTitle}
               </h4>
-            </div>
-
-            <div className="flex items-center gap-2">
               {activeStep.latency && (
-                <span className="font-mono text-[10px] px-2.5 py-1 rounded-full bg-blue-950/40 border border-blue-800/60 text-blue-300 flex items-center gap-1">
-                  <Activity className="w-3 h-3 text-blue-400" />
-                  {activeStep.latency}
-                </span>
+                <>
+                  <span className="text-zinc-600" aria-hidden="true">·</span>
+                  <span className="text-xs font-mono tabular-nums text-zinc-400">
+                    {activeStep.latency}
+                  </span>
+                </>
               )}
-              <span className="font-mono text-[10px] uppercase tracking-wider px-2.5 py-1 rounded-full bg-zinc-800 border border-zinc-700 text-zinc-300">
-                {activeStep.tag}
-              </span>
             </div>
+            <p className="text-sm text-zinc-300 leading-relaxed">
+              {activeStep.description}
+            </p>
           </div>
 
-          {/* Core Step Description */}
-          <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed font-normal">
-            {activeStep.description}
-          </p>
-
-          {/* Two-Column Deep Insights: Architectural Rationale & Failure Mode */}
-          {(activeStep.architecturalRationale || activeStep.failureMode) && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-2 pt-3 border-t border-zinc-800/70">
-              {activeStep.architecturalRationale && (
-                <div className="p-3 rounded-lg bg-[#141418] border border-zinc-800/90 flex flex-col gap-1">
-                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-400">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>Architectural Rationale</span>
-                  </div>
-                  <div className="text-[11px] text-zinc-400 leading-relaxed">
-                    {activeStep.architecturalRationale}
-                  </div>
-                </div>
-              )}
-
-              {activeStep.failureMode && (
-                <div className="p-3 rounded-lg bg-[#141418] border border-zinc-800/90 flex flex-col gap-1">
-                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-400">
-                    <AlertTriangle className="w-3.5 h-3.5" />
-                    <span>Resilience & Graceful Degradation</span>
-                  </div>
-                  <div className="text-[11px] text-zinc-400 leading-relaxed">
-                    {activeStep.failureMode}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Node Inspector Footer: Shows selected node specs */}
-          {activeNode && (
-            <div className="mt-1 pt-2.5 border-t border-zinc-800/50 flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-400 font-mono">
-              <div className="flex items-center gap-2">
-                <span className="text-zinc-500">Inspecting Node:</span>
-                <span className="font-semibold text-zinc-200">{activeNode.label}</span>
-                <span className="text-zinc-500">({activeNode.subLabel})</span>
-              </div>
-              {activeNode.technicalSpecs && activeNode.technicalSpecs.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2">
-                  {activeNode.technicalSpecs.map((spec, sIdx) => (
-                    <span key={sIdx} className="px-2 py-0.5 rounded bg-zinc-800/80 text-zinc-300 text-[10px]">
-                      {spec}
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
+          {(getStepWhy(activeStep) || getStepWatchOut(activeStep)) && (
+            <button
+              type="button"
+              onClick={handleOpenStepWhy}
+              className={`px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-center border ${
+                popover?.type === 'step'
+                  ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300'
+                  : 'bg-zinc-900 hover:bg-zinc-800 border-zinc-700/80 text-zinc-200 hover:text-white'
+              }`}
+            >
+              <HelpCircle className="w-3.5 h-3.5" />
+              <span>Why?</span>
+            </button>
           )}
         </div>
       </div>

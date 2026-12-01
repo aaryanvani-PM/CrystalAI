@@ -1,10 +1,78 @@
+/**
+ * Hard text and structural budget enforced across types, Gemini responseSchema,
+ * server validation/repair, and UI rendering (never truncated with "…").
+ */
+export const TEXT_BUDGET = {
+  title: 60,
+  subtitle: 90,
+  nodeLabel: 24,
+  nodeSubLabel: 32,
+  nodeMetric: 18,
+  edgeLabel: 16,
+  stepShortName: 14,
+  stepDescription: 140,
+  whyText: 100,
+  maxNodes: 7,
+  maxSteps: 7,
+  maxChipsPerNode: 3,
+} as const;
+
 export type InfographicCardType =
+  | 'flow'
+  | 'stepper-pipeline'
   | 'scenario-area'
   | 'dynamic-slider-schedule'
-  | 'stepper-pipeline'
   | 'combo-chart'
   | 'area-chart'
   | 'funnel';
+
+export type FlowLayoutType =
+  | 'linear'
+  | 'cycle'
+  | 'branch'
+  | 'hierarchy'
+  | 'cause-effect'
+  | 'timeline';
+
+export interface FlowNode {
+  id: string;
+  /** Primary node label (≤ 24 chars). */
+  label: string;
+  /** Lucide icon name (e.g. "Sun", "Droplets", "DollarSign", "GitBranch", "Clock"). */
+  icon: string;
+  /** Optional concise short note / metric / sub-detail (≤ 32 chars). */
+  shortNote?: string;
+  /** Optional group, phase, date, or branch tag (e.g. "Cause", "Q1 2026", "Yes", ≤ 18 chars). */
+  group?: string;
+}
+
+export interface FlowEdge {
+  from: string;
+  to: string;
+  /** Active verb-led edge label (≤ 16 chars, e.g. "heats water", "cuts payment"). */
+  verb: string;
+}
+
+export interface FlowStep {
+  stepNumber: number;
+  /** Short tab label for step switcher (required, ≤ 14 chars). */
+  shortName: string;
+  /** Concise one-sentence step explanation (≤ 140 chars). */
+  description: string;
+  /** Node IDs highlighted during this step. */
+  activeNodeIds: string[];
+  /** Why this step matters (always required, ≤ 100 chars). */
+  why: string;
+  /** Optional pitfall, edge case, or trade-off (≤ 100 chars; only rendered if present). */
+  watchOut?: string;
+}
+
+export interface FlowConfig {
+  layout: FlowLayoutType;
+  nodes: FlowNode[];
+  edges: FlowEdge[];
+  steps?: FlowStep[];
+}
 
 export type AnnotationType =
   | 'anomaly'
@@ -19,12 +87,13 @@ export type AnnotationType =
 
 export interface ChartAnnotation {
   pointIndex: number;
-  label: string; // e.g. "Metabolic Crossover Point", "Dark Pool Liquidity Shock"
+  label: string; // ≤ 32 chars
   tag?: string; // e.g. "ANOMALY", "CROSSOVER", "PEAK SURGE", "EQUILIBRIUM"
   type?: AnnotationType;
-  explanation: string; // Context-aware explanation of why this point matters
+  /** Why this point matters (≤ 100 chars). */
+  explanation: string;
   seriesIndex?: number;
-  metricDelta?: string; // e.g. "Fat 58% > Glycogen 42%", "+46 GWh surplus", "-18.4 bps"
+  metricDelta?: string; // e.g. "Fat 58% > Glycogen 42%", "+46 GWh surplus"
   accentColor?: string;
   badge?: string;
 }
@@ -53,6 +122,7 @@ export interface ScenarioOption {
   };
   insightHighlight?: {
     title: string;
+    /** Concise "why" takeaway (≤ 100 chars). */
     text: string;
   };
 }
@@ -104,6 +174,7 @@ export interface SliderScheduleConfig {
 export interface PipelineConnection {
   from: string;
   to: string;
+  /** Verb-led arrow label (≤ 16 chars, e.g. "sends location", "converts sugar"). */
   label?: string;
   protocol?: string;
   throughput?: string;
@@ -112,36 +183,52 @@ export interface PipelineConnection {
 
 export interface PipelineNode {
   id: string;
+  /** Primary node label (≤ 24 chars). */
   label: string;
+  /** Secondary node sub-label (≤ 32 chars). */
   subLabel: string;
   tag?: string;
+  /** Concise node metric (≤ 18 chars). */
   metric?: string;
   tier?: 'client' | 'gateway' | 'compute' | 'cache' | 'storage' | 'event' | string;
   icon?: string;
   activeInSteps: number[];
   x?: number;
   y?: number;
+  /** Up to 3 short chips per node (max 3 items). */
   technicalSpecs?: string[];
 }
 
 export interface PipelineStep {
   stepNumber: number;
+  /** Short tab label for step switcher (required, ≤ 14 chars). */
+  shortName: string;
+  /** Step heading (≤ 60 chars). */
   stepTitle: string;
   tag: string;
+  /** Concise one-sentence step description (≤ 140 chars). */
   description: string;
   activeNodeId?: string;
   activeNodeIds?: string[];
   latency?: string;
+  /** Generic explanation of why this step matters (always required, ≤ 100 chars). */
+  why: string;
+  /** Optional trade-off, pitfall, or edge case (≤ 100 chars; only rendered if present). */
+  watchOut?: string;
+  /** @deprecated Legacy alias kept only for previously saved projects. */
   architecturalRationale?: string;
+  /** @deprecated Legacy alias kept only for previously saved projects. */
   failureMode?: string;
 }
 
 export interface MinimalInfographicData {
   id: string;
+  /** Infographic headline (≤ 60 chars). */
   title: string;
+  /** Infographic subtitle (≤ 90 chars). */
   subtitle: string;
   cardType: InfographicCardType;
-  
+
   // 1. Scenario Switcher (e.g. Elliptical After Lift vs Before Lift)
   switcherConfig?: {
     switchLabel: string;
@@ -153,7 +240,10 @@ export interface MinimalInfographicData {
   sliderConfig?: SliderScheduleConfig;
   currentSliderValue?: number;
 
-  // 3. Pipeline Stepper / System Architecture Flow
+  // 3. Generic Visual Flow (default for general concepts; auto-layout by concept shape)
+  flowConfig?: FlowConfig;
+
+  // 4. Pipeline Stepper / Software Architecture Flow (max 6 nodes, max 6 steps)
   pipelineConfig?: {
     nodes: PipelineNode[];
     steps: PipelineStep[];
@@ -180,6 +270,7 @@ export interface MinimalInfographicData {
   // Bottom Insight Banner
   insightHighlight?: {
     title: string;
+    /** Concise "why" takeaway (≤ 100 chars). */
     text: string;
   };
 

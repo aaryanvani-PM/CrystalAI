@@ -265,7 +265,7 @@ export const DynamicSliderScheduleCard: React.FC<Props> = ({ data }) => {
             {kpiLabels.kpi3Label}
           </div>
           <div
-            className="text-2xl font-bold my-2 truncate"
+            className="text-xl sm:text-2xl font-bold my-2 leading-snug"
             style={{ color: balanceColor }}
           >
             {balanceStatus}
