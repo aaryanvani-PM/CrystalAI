@@ -1,3 +1,4 @@
+import { infographicSchema } from './infographicValidation';
 import { MinimalInfographicData } from '../types/infographic';
 
 export const STORAGE_KEYS = {
@@ -14,13 +15,7 @@ export const CURRENT_STORAGE_VERSION = '1.0';
  * Validates whether an object fits the MinimalInfographicData schema
  */
 export function isValidInfographicData(obj: any): obj is MinimalInfographicData {
-  if (!obj || typeof obj !== 'object') return false;
-  return (
-    typeof obj.id === 'string' &&
-    typeof obj.title === 'string' &&
-    typeof obj.subtitle === 'string' &&
-    typeof obj.cardType === 'string'
-  );
+  return infographicSchema.safeParse(obj).success;
 }
 
 /**
@@ -71,9 +66,7 @@ export function loadPersistedPrompt(): string | null {
  */
 export function persistPrompt(prompt: string): void {
   try {
-    if (prompt && prompt.trim()) {
-      localStorage.setItem(STORAGE_KEYS.CURRENT_PROMPT, prompt.trim());
-    }
+    localStorage.setItem(STORAGE_KEYS.CURRENT_PROMPT, prompt.trim());
   } catch (error) {
     console.warn('[VisualizerAI] Error saving prompt to localStorage:', error);
   }
@@ -112,4 +105,13 @@ export function hasPersistedData(): boolean {
   } catch {
     return false;
   }
+}
+
+/** An explicitly cleared workspace stays empty after refresh. */
+export function persistEmptyWorkspace(): boolean {
+  try {
+    localStorage.setItem(STORAGE_KEYS.CURRENT_INFOGRAPHIC, 'null');
+    localStorage.removeItem(STORAGE_KEYS.CURRENT_PROMPT);
+    return true;
+  } catch { return false; }
 }

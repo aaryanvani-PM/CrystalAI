@@ -19,6 +19,8 @@ import {
 
 interface Props {
   data: MinimalInfographicData;
+  saveStatus?: 'saving' | 'saved' | 'error';
+  onUndo?: () => void;
   domainInfo?: { emoji: string; category: string };
   onOpenEditor?: () => void;
   onOpenShare?: () => void;
@@ -28,6 +30,8 @@ interface Props {
 
 export const InfographicCanvas: React.FC<Props> = ({
   data,
+  saveStatus = 'saving',
+  onUndo,
   domainInfo,
   onOpenEditor,
   onOpenShare,
@@ -103,7 +107,7 @@ export const InfographicCanvas: React.FC<Props> = ({
         >
           {/* Zoom Controls */}
           <div
-            className="flex items-center gap-1 bg-[#161619] border border-zinc-800 rounded-xl px-1.5 py-1 text-xs text-zinc-300 shadow-xs"
+            className="hidden sm:flex items-center gap-1 bg-[#161619] border border-zinc-800 rounded-xl px-1.5 py-1 text-xs text-zinc-300 shadow-xs"
             title="Adjust canvas zoom level"
           >
             <button
@@ -138,7 +142,7 @@ export const InfographicCanvas: React.FC<Props> = ({
           <button
             type="button"
             onClick={() => setIsFullscreen(true)}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-zinc-800 bg-[#161619] hover:bg-zinc-800 text-zinc-300 hover:text-white text-xs font-medium transition-colors cursor-pointer shadow-xs"
+            className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-zinc-800 bg-[#161619] hover:bg-zinc-800 text-zinc-300 hover:text-white text-xs font-medium transition-colors cursor-pointer shadow-xs"
             title="Maximize to Fullscreen Theater Mode"
           >
             <Maximize2 className="w-3.5 h-3.5 text-zinc-400" />
@@ -151,9 +155,10 @@ export const InfographicCanvas: React.FC<Props> = ({
             title="Your work is automatically saved in browser local storage and preserved on page refresh"
           >
             <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0" />
-            <span>Saved</span>
+            <span>{saveStatus === 'saved' ? 'Saved on this device' : saveStatus === 'error' ? 'Could not save' : 'Saving…'}</span>
           </div>
 
+          {onUndo && <button type="button" onClick={onUndo} className="px-3 py-1.5 text-xs rounded-xl border border-zinc-700 hover:bg-zinc-800">Undo</button>}
           {/* Reset button */}
           {onReset && (
             <button
@@ -205,6 +210,25 @@ export const InfographicCanvas: React.FC<Props> = ({
             </button>
           )}
         </div>
+      </div>
+
+      <div className="flex flex-col gap-3">
+        <p className="text-xs text-amber-200/80">
+          {data.generationInfo?.origin === 'ai' ? 'AI-generated explanation' : 'Example visual'} · Numbers are illustrative and unverified.
+        </p>
+        {data.explanation && (
+          <section aria-label="Explanation overview" className="rounded-2xl border border-blue-500/20 bg-blue-500/5 p-4 space-y-2">
+            <p className="text-xs font-medium text-blue-300">What you’ll understand · {data.explanation.learningGoal}</p>
+            <p className="text-base leading-relaxed text-zinc-100">{data.explanation.takeaway}</p>
+            {(data.explanation.example || data.explanation.assumptions.length > 0) && (
+              <details className="text-sm text-zinc-300">
+                <summary className="cursor-pointer text-blue-300">Example and assumptions</summary>
+                {data.explanation.example && <p className="mt-3 leading-relaxed">{data.explanation.example}</p>}
+                {data.explanation.assumptions.length > 0 && <ul className="mt-2 list-disc pl-5 space-y-1">{data.explanation.assumptions.map((a, i) => <li key={i}>{a}</li>)}</ul>}
+              </details>
+            )}
+          </section>
+        )}
       </div>
 
       {/* Dynamic Card Archetype */}

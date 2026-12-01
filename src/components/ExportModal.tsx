@@ -96,6 +96,7 @@ export const ExportModal: React.FC<Props> = ({ isOpen, onClose, data }) => {
           </div>
           <button
             onClick={onClose}
+          aria-label="Close export"
             className="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -164,7 +165,7 @@ export const ExportModal: React.FC<Props> = ({ isOpen, onClose, data }) => {
                       High-Res PNG
                     </div>
                     <p className="text-zinc-400 text-xs leading-relaxed">
-                      Pixel-perfect transparent or solid raster export. Ideal for Keynote, PowerPoint, Google Slides, and LinkedIn/X social cards.
+                      A raster image of the current view with a dark background. Review the downloaded image before sharing.
                     </p>
 
                     {/* Scale Picker */}
@@ -220,10 +221,10 @@ export const ExportModal: React.FC<Props> = ({ isOpen, onClose, data }) => {
                   <div>
                     <div className="flex items-center gap-2 font-bold text-white text-sm mb-1">
                       <FileText className="w-4 h-4 text-emerald-400" />
-                      Vector PDF Document
+                      PDF Snapshot
                     </div>
                     <p className="text-zinc-400 text-xs leading-relaxed">
-                      Print-ready vector PDF document matching the canvas dimensions. Perfect for executive briefings, design reviews, board memos, and email attachments.
+                      A PDF containing an image of the current view. Text and shapes are rasterized.
                     </p>
                     <div className="mt-4 text-[11px] text-zinc-400 font-mono flex items-center gap-1.5">
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
@@ -246,14 +247,14 @@ export const ExportModal: React.FC<Props> = ({ isOpen, onClose, data }) => {
                   <div>
                     <div className="flex items-center gap-2 font-bold text-white text-sm mb-1">
                       <Code2 className="w-4 h-4 text-purple-400" />
-                      Scalable Vector (SVG)
+                      Browser SVG Snapshot
                     </div>
                     <p className="text-zinc-400 text-xs leading-relaxed">
-                      Infinite resolution vector graphics. Editable directly inside Figma, Adobe Illustrator, Sketch, or embedded natively into web documentation.
+                      An SVG wrapper containing HTML. It may depend on browser styles and is not a portable native-vector diagram.
                     </p>
                     <div className="mt-4 text-[11px] text-zinc-400 font-mono flex items-center gap-1.5">
                       <span className="w-1.5 h-1.5 rounded-full bg-purple-400"></span>
-                      Directly importable into Figma
+                      Browser-dependent rendering
                     </div>
                   </div>
 
@@ -271,7 +272,7 @@ export const ExportModal: React.FC<Props> = ({ isOpen, onClose, data }) => {
               <div className="p-3.5 rounded-xl border border-zinc-800 bg-[#121216] flex items-start gap-3">
                 <Sparkles className="w-4 h-4 text-zinc-400 shrink-0 mt-0.5" />
                 <div className="text-zinc-400 leading-relaxed text-xs">
-                  <span className="font-semibold text-zinc-200">Export Pro-Tip:</span> Use <strong>PDF</strong> for executive presentations and customer reports, <strong>PNG</strong> for slides or social sharing, and <strong>SVG</strong> for custom Figma vector editing.
+                  <span className="font-semibold text-zinc-200">Export Pro-Tip:</span> Use <strong>JSON</strong> to retain structured content, and <strong>PNG</strong> or <strong>PDF</strong> for a snapshot. Review visual fidelity after exporting.
                 </div>
               </div>
             </div>
@@ -282,7 +283,7 @@ export const ExportModal: React.FC<Props> = ({ isOpen, onClose, data }) => {
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <span className="text-slate-400">
-                  Ready-to-use React 19 + Tailwind component with self-contained data.
+                  Starter React + Tailwind snippet with embedded data. It includes a placeholder, not the complete interactive visual.
                 </span>
                 <button
                   onClick={() => handleCopy(reactCode)}

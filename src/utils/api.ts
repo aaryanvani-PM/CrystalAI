@@ -19,6 +19,7 @@ export async function postJsonWithRetry<T>(
           Accept: 'application/json',
         },
         body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(60000),
       });
 
       const contentType = (res.headers.get('content-type') || '').toLowerCase();
@@ -65,6 +66,7 @@ export async function postJsonWithRetry<T>(
 
       throw new Error(lastErrorMessage);
     } catch (err: any) {
+      if (err?.name === 'TimeoutError' || err?.name === 'AbortError') throw new Error('This request took too long. Your previous work is safe. Please try again.');
       const isNetworkError =
         err instanceof TypeError ||
         String(err?.message || '').toLowerCase().includes('failed to fetch') ||

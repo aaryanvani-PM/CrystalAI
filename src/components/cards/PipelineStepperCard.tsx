@@ -1,3 +1,4 @@
+import { GuidedFlowView } from '../GuidedFlowView';
 import React, { useState, useEffect, useId, useRef } from 'react';
 import {
   MinimalInfographicData,
@@ -493,7 +494,8 @@ export const PipelineStepperCard: React.FC<Props> = ({ data }) => {
   const popoverWatchOut = popoverStep ? getStepWatchOut(popoverStep) : '';
 
   return (
-    <div ref={cardRef} className="w-full flex flex-col gap-5 font-sans relative">
+    <div ref={cardRef} className="w-full grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] items-start gap-4 font-sans relative">
+      <GuidedFlowView nodes={nodes.map(n => ({ id: n.id, label: n.label, shortNote: n.subLabel }))} edges={connections.map(c => ({ from: c.from, to: c.to, verb: c.label || 'connects to' }))} steps={steps.map(s => ({ ...s, why: getStepWhy(s), watchOut: getStepWatchOut(s), activeNodeIds: s.activeNodeIds || (s.activeNodeId ? [s.activeNodeId] : nodes.filter(n => n.activeInSteps.includes(s.stepNumber)).map(n => n.id)) }))} currentStep={currentStepIdx} onStepChange={step => { setCurrentStepIdx(step); setIsPlaying(false); }} />
       {/* Page-Wide Dim Backdrop when Detail Popover / Focus View is open */}
       {popover && (
         <div
@@ -505,7 +507,7 @@ export const PipelineStepperCard: React.FC<Props> = ({ data }) => {
 
       {/* Diagram Container (elevated above dim backdrop when Focus View / Popover is open) */}
       <div
-        className={`relative w-full rounded-2xl bg-[#131316] border p-4 sm:p-6 flex flex-col transition-all duration-300 ${
+        className={`relative w-full rounded-2xl bg-[#131316] border p-4 sm:p-6 hidden lg:flex flex-col transition-all duration-300 ${
           popover
             ? 'z-[60] border-blue-500/50 shadow-[0_0_50px_-12px_rgba(59,130,246,0.35)]'
             : 'border-zinc-800/80 shadow-xl'
@@ -957,7 +959,7 @@ export const PipelineStepperCard: React.FC<Props> = ({ data }) => {
 
       {/* Default View Step Bar: Tabs + One Sentence Per Step + "Why?" Button */}
       <div
-        className={`rounded-2xl bg-[#151518] border border-zinc-800/80 p-4 sm:p-5 flex flex-col gap-4 transition-opacity duration-200 ${
+        className={`rounded-2xl bg-[#151518] border border-zinc-800/80 p-4 sm:p-5 hidden lg:flex flex-col gap-4 xl:sticky xl:top-4 transition-opacity duration-200 ${
           popover?.type === 'node' ? 'opacity-20 pointer-events-none select-none' : 'opacity-100'
         }`}
       >
@@ -1053,6 +1055,9 @@ export const PipelineStepperCard: React.FC<Props> = ({ data }) => {
             </button>
           )}
         </div>
+        {getStepWhy(activeStep) && <div className="text-sm leading-relaxed text-zinc-300"><h3 className="font-semibold text-emerald-300 mb-1">Why it matters</h3><p>{getStepWhy(activeStep)}</p></div>}
+        {getStepWatchOut(activeStep) && <div className="text-sm leading-relaxed text-zinc-300"><h3 className="font-semibold text-amber-300 mb-1">Watch out</h3><p>{getStepWatchOut(activeStep)}</p></div>}
+
       </div>
     </div>
   );

@@ -6,7 +6,7 @@ import { InfographicCanvas } from './components/InfographicCanvas';
 import { SynthesisLoadingState } from './components/SynthesisLoadingState';
 import { EmptyCanvasNudge } from './components/EmptyCanvasNudge';
 import { LiveEditorDrawer } from './components/LiveEditorDrawer';
-import { ExportModal } from './components/ExportModal';
+const LazyExportModal = React.lazy(() => import('./components/ExportModal').then(m => ({ default: m.ExportModal })));
 import { ShareModal } from './components/ShareModal';
 import { TemplateGallery } from './components/TemplateGallery';
 import { OnboardingWalkthrough } from './components/OnboardingWalkthrough';
@@ -22,8 +22,10 @@ import {
   persistInfographic,
   loadPersistedPrompt,
   persistPrompt,
-  clearPersistedInfographic,
+  persistEmptyWorkspace,
+  hasPersistedData,
 } from './utils/storage';
+import { parseInfographic } from './utils/infographicValidation';
 import { postJsonWithRetry } from './utils/api';
 
 const DEFAULT_EVERYDAY_SAMPLE_INDEX = 21; // "How does a mortgage work?"
@@ -31,13 +33,28 @@ const DEFAULT_EVERYDAY_SAMPLE_INDEX = 21; // "How does a mortgage work?"
 export default function App() {
   // Start with a live everyday diagram visible on first load at 1440×900 and 390×844
   const [data, setData] = useState<MinimalInfographicData | null>(
-    () => SAMPLE_INFOGRAPHICS[DEFAULT_EVERYDAY_SAMPLE_INDEX] || SAMPLE_INFOGRAPHICS[0]
+    () => hasPersistedData() ? loadPersistedInfographic() : SAMPLE_INFOGRAPHICS[DEFAULT_EVERYDAY_SAMPLE_INDEX] || SAMPLE_INFOGRAPHICS[0]
   );
   const [isLoading, setIsLoading] = useState(false);
   const [isAiRefining, setIsAiRefining] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [currentPrompt, setCurrentPrompt] = useState<string>('');
+  const [currentPrompt, setCurrentPrompt] = useState<string>(() => loadPersistedPrompt() || '');
+
+  const [saveStatus, setSaveStatus] = useState<'saving' | 'saved' | 'error'>('saving');
+  const [history, setHistory] = useState<MinimalInfographicData[]>([]);
+
+  const updateData = (next: MinimalInfographicData) => {
+    if (data) setHistory(previous => [...previous.slice(-19), data]);
+    setData(next);
+  };
+  const undo = () => {
+    const previous = history[history.length - 1];
+    if (!previous) return;
+    setData(previous);
+    setCurrentPrompt(previous.originalPrompt || '');
+    setHistory(history.slice(0, -1));
+  };
 
   // Modal / Drawer states
   const [isEditorOpen, setIsEditorOpen] = useState(false);
@@ -82,17 +99,20 @@ export default function App() {
   };
 
   const handleOpenEvalResultInWorkspace = (evalData: MinimalInfographicData, prompt: string) => {
-    setData(evalData);
+    updateData(evalData);
     setCurrentPrompt(prompt);
     closeEvalPage();
     showToast(`Loaded "${evalData.title}" into workspace`);
     scrollToCanvas();
   };
 
-  // Clear any stale local storage persisted prompt or infographic on load
   useEffect(() => {
-    clearPersistedInfographic();
-  }, []);
+    if (!data) return;
+    setSaveStatus('saving');
+    setSaveStatus(persistInfographic(data) ? 'saved' : 'error');
+  }, [data]);
+
+  useEffect(() => { persistPrompt(currentPrompt); }, [currentPrompt]);
 
   // Check URL query parameters for ?share=share_xyz on load
   useEffect(() => {
@@ -107,13 +127,13 @@ export default function App() {
     try {
       setIsLoading(true);
       const res = await fetch(`/api/share/${shareId}`);
-      if (res.ok) {
-        const shared = await res.json();
-        setData(shared);
-        showToast('Loaded shared infographic');
-      }
+      if (!res.ok) throw new Error('This share link is unavailable. Your current visual has been kept.');
+      const shared = parseInfographic(await res.json());
+      updateData(shared);
+      setCurrentPrompt(shared.originalPrompt || '');
+      showToast('Loaded shared infographic');
     } catch (err) {
-      console.error('Failed to load shared infographic:', err);
+      setErrorMessage(err instanceof Error ? err.message : 'This shared visual could not be opened.');
     } finally {
       setIsLoading(false);
     }
@@ -136,7 +156,7 @@ export default function App() {
   };
 
   // Generate new infographic from natural language prompt
-  const handleGenerate = async (prompt: string) => {
+  const handleGenerate = async (prompt: string, audience = 'beginner') => {
     try {
       setIsLoading(true);
       setErrorMessage(null);
@@ -145,9 +165,10 @@ export default function App() {
 
       const generated = await postJsonWithRetry<MinimalInfographicData>(
         '/api/infographic/generate',
-        { prompt }
+        { prompt, audience },
+        1
       );
-      setData(generated);
+      updateData(parseInfographic(generated));
       showToast('Infographic generated!');
     } catch (err: any) {
       console.error('Generation error:', err);
@@ -168,9 +189,10 @@ export default function App() {
         {
           currentData: data,
           editInstruction,
-        }
+        },
+        1
       );
-      setData(refined);
+      updateData(parseInfographic(refined));
       showToast('Refinement applied!');
     } catch (err: any) {
       console.error('AI refinement error:', err);
@@ -243,7 +265,7 @@ export default function App() {
   const handleSelectSample = (index: number) => {
     const sample = SAMPLE_INFOGRAPHICS[index];
     if (sample) {
-      setData(sample);
+      updateData(sample);
       if (sample.originalPrompt) {
         setCurrentPrompt(sample.originalPrompt);
       }
@@ -253,7 +275,7 @@ export default function App() {
   };
 
   const handleSelectTemplate = (template: TemplateItem) => {
-    setData(template.data);
+    updateData(template.data);
     setCurrentPrompt(template.starterPrompt);
     setIsTemplateGalleryOpen(false);
     showToast(`Loaded template: ${template.title}`);
@@ -261,8 +283,9 @@ export default function App() {
   };
 
   const handleResetToDefault = () => {
-    clearPersistedInfographic();
+    setSaveStatus(persistEmptyWorkspace() ? 'saved' : 'error');
     setData(null);
+    setHistory([]);
     setCurrentPrompt('');
     showToast('Canvas cleared. Pick any blueprint to start!');
     scrollToCanvas();
@@ -322,7 +345,10 @@ export default function App() {
             </div>
           ) : data ? (
             <InfographicCanvas
+              key={data.id}
               data={data}
+              saveStatus={saveStatus}
+              onUndo={history.length ? undo : undefined}
               domainInfo={currentDomainInfo}
               onOpenEditor={() => setIsEditorOpen(true)}
               onOpenShare={() => setIsShareOpen(true)}
@@ -358,7 +384,8 @@ export default function App() {
           isOpen={isEditorOpen}
           onClose={() => setIsEditorOpen(false)}
           data={data}
-          onChange={(updated) => setData(updated)}
+          saveStatus={saveStatus}
+          onChange={updateData}
           onAiRefine={handleAiRefine}
           isAiRefining={isAiRefining}
           onReset={handleResetToDefault}
@@ -366,12 +393,14 @@ export default function App() {
       )}
 
       {/* Export Modal (PNG, SVG, Code, JSON) */}
-      {data && (
-        <ExportModal
+      {data && isExportOpen && (
+        <React.Suspense fallback={<div role="status" className="fixed bottom-4 right-4 rounded-xl bg-zinc-900 p-4 text-sm">Preparing export…</div>}>
+        <LazyExportModal
           isOpen={isExportOpen}
           onClose={() => setIsExportOpen(false)}
           data={data}
         />
+        </React.Suspense>
       )}
 
       {/* Share Modal */}

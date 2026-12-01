@@ -1,3 +1,4 @@
+import { GuidedFlowView } from '../GuidedFlowView';
 import React, {
   useState,
   useEffect,
@@ -133,13 +134,14 @@ function partitionLoopBackEdges(
  * climbs up the outer side, and enters the destination cleanly with a destination-only arrowhead.
  * Never shares a line or touches any other node or edge label.
  */
-function buildLayoutWithLoopRouting(
+export function buildLayoutWithLoopRouting(
   layoutType: FlowLayoutType,
   nodes: FlowNode[],
-  edges: FlowEdge[]
+  edges: FlowEdge[],
+  containerWidth: number
 ): EnhancedLayoutResult {
   const { forwardEdges, loopBackEdges } = partitionLoopBackEdges(nodes, edges, layoutType);
-  const baseLayout = computeFlowAutoLayout(layoutType, nodes, forwardEdges);
+  const baseLayout = computeFlowAutoLayout(layoutType, nodes, forwardEdges, { maxLinearColumns: containerWidth < 1050 ? 2 : 3 });
 
   if (loopBackEdges.length === 0 || baseLayout.nodes.length === 0) {
     return {
@@ -232,9 +234,31 @@ function buildLayoutWithLoopRouting(
 
     let pathD = '';
     let labelX = 0;
-    const labelY = bottomLaneY;
+    let labelY = bottomLaneY;
 
-    if (canEnterRight || (!canEnterLeft && dst.x >= midXCanvas && canEnterRight)) {
+    // Prefer clear side ports: descending to the global bottom would pass through
+    // later rows when a narrow diagram wraps into three or more rows.
+    if (canEnterLeft && isSideClearForDestination(src, 'left')) {
+      const sideX = Math.round(minNodeLeft - Math.max(70, pillWidth / 2 + 40) - loopIdx * 44);
+      const sx = src.x - src.width / 2;
+      const endX = dst.x - dst.width / 2 - 5;
+      const direction = dst.y < src.y ? -1 : 1;
+      pathD = `M ${sx} ${src.y} H ${sideX + r} Q ${sideX} ${src.y}, ${sideX} ${src.y + direction * r} V ${dst.y - direction * r} Q ${sideX} ${dst.y}, ${sideX + r} ${dst.y} H ${endX}`;
+      labelX = sideX;
+      labelY = (src.y + dst.y) / 2;
+      expandBounds(sideX, src.y);
+      expandBounds(sideX, dst.y);
+    } else if (canEnterRight && isSideClearForDestination(src, 'right')) {
+      const sideX = Math.round(maxNodeRight + Math.max(70, pillWidth / 2 + 40) + loopIdx * 44);
+      const sx = src.x + src.width / 2;
+      const endX = dst.x + dst.width / 2 + 5;
+      const direction = dst.y < src.y ? -1 : 1;
+      pathD = `M ${sx} ${src.y} H ${sideX - r} Q ${sideX} ${src.y}, ${sideX} ${src.y + direction * r} V ${dst.y - direction * r} Q ${sideX} ${dst.y}, ${sideX - r} ${dst.y} H ${endX}`;
+      labelX = sideX;
+      labelY = (src.y + dst.y) / 2;
+      expandBounds(sideX, src.y);
+      expandBounds(sideX, dst.y);
+    } else if (canEnterRight) {
       // Bottom of decision node -> along bottom -> up right side -> left into dst right border
       const baseRightX = Math.round(maxNodeRight + 58 + loopIdx * 38);
       const minRightForPill = Math.round(startX + (pillWidth > 0 ? pillWidth + 48 : 88));
@@ -545,8 +569,8 @@ export const FlowDiagramCard: React.FC<Props> = ({ data, isFullscreen = false })
 
   // Deterministic SVG auto-layout with dedicated outer loop-back routing + dynamic fit-to-content
   const layoutResult = useMemo(
-    () => buildLayoutWithLoopRouting(layoutType, nodes, edges),
-    [layoutType, nodes, edges]
+    () => buildLayoutWithLoopRouting(layoutType, nodes, edges, containerWidth),
+    [layoutType, nodes, edges, containerWidth]
   );
 
   const fit = useMemo(
@@ -677,7 +701,8 @@ export const FlowDiagramCard: React.FC<Props> = ({ data, isFullscreen = false })
   const layoutLabel = LAYOUT_LABELS[layoutType];
 
   return (
-    <div ref={cardRef} className="w-full min-w-0 max-w-full flex flex-col gap-5 font-sans relative">
+    <div ref={cardRef} className="w-full min-w-0 max-w-full grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] items-start gap-4 font-sans relative">
+      <GuidedFlowView nodes={nodes} edges={edges} steps={steps} currentStep={currentStepNum} onStepChange={step => { setCurrentStepNum(step); setIsPlaying(false); }} />
       {/* Page-Wide Dim Backdrop when Detail Popover / Focus View is open */}
       {popover && (
         <div
@@ -689,7 +714,7 @@ export const FlowDiagramCard: React.FC<Props> = ({ data, isFullscreen = false })
 
       {/* Diagram Container */}
       <div
-        className={`relative w-full min-w-0 max-w-full overflow-hidden rounded-2xl bg-[#131316] border p-4 sm:p-6 flex flex-col transition-all duration-300 ${
+        className={`relative w-full min-w-0 max-w-full overflow-hidden rounded-2xl bg-[#131316] border p-4 sm:p-6 hidden lg:flex flex-col transition-all duration-300 ${
           popover
             ? 'z-[60] border-blue-500/50 shadow-[0_0_50px_-12px_rgba(59,130,246,0.35)]'
             : 'border-zinc-800/80 shadow-xl'
@@ -1332,7 +1357,7 @@ export const FlowDiagramCard: React.FC<Props> = ({ data, isFullscreen = false })
 
       {/* Default View Step Bar: Tabs + One Sentence Per Step + "Why?" Button */}
       <div
-        className={`w-full min-w-0 max-w-full rounded-2xl bg-[#151518] border border-zinc-800/80 p-4 sm:p-5 flex flex-col gap-4 transition-opacity duration-200 ${
+        className={`w-full min-w-0 max-w-full rounded-2xl bg-[#151518] border border-zinc-800/80 p-4 sm:p-5 hidden lg:flex flex-col gap-4 xl:sticky xl:top-4 transition-opacity duration-200 ${
           popover?.type === 'node' ? 'opacity-20 pointer-events-none select-none' : 'opacity-100'
         }`}
       >
@@ -1413,6 +1438,9 @@ export const FlowDiagramCard: React.FC<Props> = ({ data, isFullscreen = false })
             </button>
           )}
         </div>
+        {activeStep.why && <div className="text-sm leading-relaxed text-zinc-300"><h3 className="font-semibold text-emerald-300 mb-1">Why it matters</h3><p>{activeStep.why}</p></div>}
+        {activeStep.watchOut && <div className="text-sm leading-relaxed text-zinc-300"><h3 className="font-semibold text-amber-300 mb-1">Watch out</h3><p>{activeStep.watchOut}</p></div>}
+
       </div>
     </div>
   );

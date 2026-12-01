@@ -10,8 +10,8 @@ export const TEXT_BUDGET = {
   nodeMetric: 18,
   edgeLabel: 16,
   stepShortName: 14,
-  stepDescription: 140,
-  whyText: 100,
+  stepDescription: 280,
+  whyText: 240,
   maxNodes: 7,
   maxSteps: 7,
   maxChipsPerNode: 3,
@@ -57,7 +57,7 @@ export interface FlowStep {
   stepNumber: number;
   /** Short tab label for step switcher (required, ≤ 14 chars). */
   shortName: string;
-  /** Concise one-sentence step explanation (≤ 140 chars). */
+  /** Concise one-sentence step explanation (≤ 280 chars). */
   description: string;
   /** Node IDs highlighted during this step. */
   activeNodeIds: string[];
@@ -90,7 +90,7 @@ export interface ChartAnnotation {
   label: string; // ≤ 32 chars
   tag?: string; // e.g. "ANOMALY", "CROSSOVER", "PEAK SURGE", "EQUILIBRIUM"
   type?: AnnotationType;
-  /** Why this point matters (≤ 100 chars). */
+  /** Why this point matters (≤ 240 chars). */
   explanation: string;
   seriesIndex?: number;
   metricDelta?: string; // e.g. "Fat 58% > Glycogen 42%", "+46 GWh surplus"
@@ -111,6 +111,9 @@ export interface ScenarioOption {
   label: string;
   metrics: MetricCardItem[];
   chartData: {
+    unit?: string;
+    xLabel?: string;
+    yLabel?: string;
     labels: string[];
     series: Array<{
       name: string;
@@ -122,7 +125,7 @@ export interface ScenarioOption {
   };
   insightHighlight?: {
     title: string;
-    /** Concise "why" takeaway (≤ 100 chars). */
+    /** Concise "why" takeaway (≤ 240 chars). */
     text: string;
   };
 }
@@ -206,7 +209,7 @@ export interface PipelineStep {
   /** Step heading (≤ 60 chars). */
   stepTitle: string;
   tag: string;
-  /** Concise one-sentence step description (≤ 140 chars). */
+  /** Concise one-sentence step description (≤ 280 chars). */
   description: string;
   activeNodeId?: string;
   activeNodeIds?: string[];
@@ -243,7 +246,7 @@ export interface MinimalInfographicData {
   // 3. Generic Visual Flow (default for general concepts; auto-layout by concept shape)
   flowConfig?: FlowConfig;
 
-  // 4. Pipeline Stepper / Software Architecture Flow (max 6 nodes, max 6 steps)
+  // 4. Pipeline Stepper / Software Architecture Flow (max 7 nodes, max 7 steps)
   pipelineConfig?: {
     nodes: PipelineNode[];
     steps: PipelineStep[];
@@ -255,6 +258,9 @@ export interface MinimalInfographicData {
   // Static / Fallback Chart & Metrics
   metrics?: MetricCardItem[];
   chartData?: {
+    unit?: string;
+    xLabel?: string;
+    yLabel?: string;
     labels: string[];
     series: Array<{
       name: string;
@@ -270,10 +276,21 @@ export interface MinimalInfographicData {
   // Bottom Insight Banner
   insightHighlight?: {
     title: string;
-    /** Concise "why" takeaway (≤ 100 chars). */
+    /** Concise "why" takeaway (≤ 240 chars). */
     text: string;
   };
 
+  explanation?: {
+    learningGoal: string;
+    takeaway: string;
+    assumptions: string[];
+    example?: string;
+  };
+  generationInfo?: {
+    origin: 'ai' | 'sample';
+    numbers: 'illustrative' | 'user-provided';
+    model?: string;
+  };
   originalPrompt?: string;
   createdAt: number;
   updatedAt: number;

@@ -19,7 +19,7 @@ export const EVERYDAY_EXAMPLE_PROMPTS = [
 ] as const;
 
 interface PromptBarProps {
-  onGenerate: (prompt: string) => Promise<void>;
+  onGenerate: (prompt: string, audience?: string) => Promise<void>;
   isLoading: boolean;
   onOpenTemplates?: () => void;
   onStartTour?: () => void;
@@ -35,6 +35,7 @@ export const PromptBar: React.FC<PromptBarProps> = ({
   onOpenEval,
   currentPrompt,
 }) => {
+  const [audience, setAudience] = useState('beginner');
   const [prompt, setPrompt] = useState(currentPrompt || '');
 
   useEffect(() => {
@@ -46,13 +47,13 @@ export const PromptBar: React.FC<PromptBarProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!prompt.trim() || isLoading) return;
-    onGenerate(prompt.trim());
+    onGenerate(prompt.trim(), audience);
   };
 
   const handleChipClick = (examplePrompt: string) => {
     if (isLoading) return;
     setPrompt(examplePrompt);
-    onGenerate(examplePrompt);
+    onGenerate(examplePrompt, audience);
   };
 
   return (
@@ -176,6 +177,14 @@ export const PromptBar: React.FC<PromptBarProps> = ({
         </div>
       </form>
 
+      <label className="flex items-center justify-center gap-2 text-xs text-zinc-400">
+        Explain for
+        <select aria-label="Explanation level" value={audience} onChange={e => setAudience(e.target.value)} disabled={isLoading} className="bg-zinc-900 border border-zinc-700 rounded-lg px-2 py-1 text-zinc-200">
+          <option value="beginner">A beginner</option>
+          <option value="intermediate">Someone with the basics</option>
+          <option value="advanced">An experienced reader</option>
+        </select>
+      </label>
       {/* Instant-Generate Everyday Example Prompt Chips */}
       <div
         className="w-full min-w-0 max-w-5xl mx-auto flex items-center justify-start lg:justify-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-0.5"

@@ -1,3 +1,4 @@
+import { chartDomain } from '../../utils/chartScale';
 import React, { useState, useRef, useEffect } from 'react';
 import { MinimalInfographicData } from '../../types/infographic';
 import { ChevronDown, ChevronUp, Sparkles, Eye, Info } from 'lucide-react';
@@ -21,6 +22,10 @@ export const ScenarioAreaCard: React.FC<Props> = ({ data }) => {
     switcher?.activeScenarioId || switcher?.scenarios?.[0]?.id || ''
   );
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  useEffect(() => {
+    setActiveScenarioId(switcher?.activeScenarioId || switcher?.scenarios?.[0]?.id || '');
+    setHoveredIdx(null);
+  }, [data.id, switcher]);
   const [isExpanded, setIsExpanded] = useState(true);
   const [showAnnotations, setShowAnnotations] = useState(true);
   const chartContainerRef = useRef<HTMLDivElement>(null);
@@ -56,16 +61,10 @@ export const ScenarioAreaCard: React.FC<Props> = ({ data }) => {
   const series = chartData.series || [];
   const predefinedAnnotations = chartData.annotations || data.annotations;
 
-  // Calculate dynamic maximum value across all series data points
-  let maxDataVal = 100;
-  series.forEach((s) => {
-    s.data.forEach((v) => {
-      if (v > maxDataVal) maxDataVal = v;
-    });
-  });
-  // Nice round ceiling (e.g., 100, 125, 150, 175, 200)
-  const roundCeil = Math.ceil(maxDataVal / 25) * 25;
-  const gridSteps = [roundCeil, roundCeil * 0.75, roundCeil * 0.5, roundCeil * 0.25, 0];
+  // Keep one domain across scenarios so switching cannot exaggerate differences.
+  const domain = chartDomain((switcher?.scenarios || [activeScenario]).flatMap(s => s.chartData.series.flatMap(series => series.data)));
+  const gridSteps = Array.from({ length: 5 }, (_, i) => domain.max - i * (domain.max - domain.min) / 4);
+  const unit = chartData.unit || (data.id === 'sample-cardio-timing' ? '%' : '');
 
   // Dimensions for SVG Area Chart
   const svgWidth = 840;
@@ -83,8 +82,7 @@ export const ScenarioAreaCard: React.FC<Props> = ({ data }) => {
   };
 
   const getY = (val: number) => {
-    const clamped = Math.max(0, val);
-    return padBottom - (clamped / roundCeil) * plotHeight;
+    return padBottom - ((val - domain.min) / (domain.max - domain.min)) * plotHeight;
   };
 
   // Convert SVG coordinates to container CSS pixel coordinates
@@ -97,26 +95,8 @@ export const ScenarioAreaCard: React.FC<Props> = ({ data }) => {
     };
   };
 
-  // Smooth spline path builder
-  const buildSmoothPath = (pts: { x: number; y: number }[]) => {
-    if (pts.length === 0) return '';
-    if (pts.length === 1) return `M ${pts[0].x} ${pts[0].y}`;
-    let path = `M ${pts[0].x} ${pts[0].y}`;
-    for (let i = 0; i < pts.length - 1; i++) {
-      const p0 = pts[i === 0 ? 0 : i - 1];
-      const p1 = pts[i];
-      const p2 = pts[i + 1];
-      const p3 = pts[i + 2 < pts.length ? i + 2 : i + 1];
-
-      const cp1x = p1.x + (p2.x - p0.x) / 6;
-      const cp1y = p1.y + (p2.y - p0.y) / 6;
-      const cp2x = p2.x - (p3.x - p1.x) / 6;
-      const cp2y = p2.y - (p3.y - p1.y) / 6;
-
-      path += ` C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${p2.x} ${p2.y}`;
-    }
-    return path;
-  };
+  // Straight segments preserve the supplied values without spline overshoot.
+  const buildSmoothPath = (pts: { x: number; y: number }[]) => pts.map((p, i) => `${i ? 'L' : 'M'} ${p.x} ${p.y}`).join(' ');
 
   // Determine if this is a partitioned substrate card (like cardio timing where series sum to 100%)
   const isPartitionCard = data.id === 'sample-cardio-timing' && series.length === 2;
@@ -139,7 +119,7 @@ export const ScenarioAreaCard: React.FC<Props> = ({ data }) => {
           predefinedAnnotations,
           contextTitle: activeScenario.label,
           contextSubtitle: data.subtitle,
-          unit: '%',
+          unit,
         })
       : null;
 
@@ -214,6 +194,7 @@ export const ScenarioAreaCard: React.FC<Props> = ({ data }) => {
         ))}
       </div>
 
+      <p className="text-xs text-zinc-400">{chartData.yLabel || 'Value'}{unit ? ` (${unit})` : ' (unit not specified)'} · {chartData.xLabel || 'Ordered categories'} · Same scale across scenarios</p>
       {/* Area Chart Container */}
       <div className="relative w-full rounded-2xl bg-[#161619] border border-zinc-800/80 p-5 sm:p-6 overflow-hidden">
         <div ref={chartContainerRef} className="relative w-full h-80 sm:h-96">
@@ -266,7 +247,7 @@ export const ScenarioAreaCard: React.FC<Props> = ({ data }) => {
                     fill="#71717a"
                     className="font-mono tabular-nums select-none"
                   >
-                    {pct}%
+                    {new Intl.NumberFormat(undefined, { maximumSignificantDigits: 3 }).format(pct)}{unit === '%' ? '%' : ''}
                   </text>
                 </g>
               );
@@ -300,7 +281,7 @@ export const ScenarioAreaCard: React.FC<Props> = ({ data }) => {
                 const line = buildSmoothPath(pts);
                 const firstPt = pts[0] || { x: padLeft, y: padBottom };
                 const lastPt = pts[pts.length - 1] || { x: padLeft + plotWidth, y: padBottom };
-                const areaPath = `${line} L ${lastPt.x} ${padBottom} L ${firstPt.x} ${padBottom} Z`;
+                const areaPath = `${line} L ${lastPt.x} ${getY(0)} L ${firstPt.x} ${getY(0)} Z`;
 
                 return (
                   <g key={`series-layer-${sIdx}`}>

@@ -115,14 +115,12 @@ export function detectSeriesCharacteristics(
       const currDiff = s1[i] - s2[i];
 
       // Sign flipped or landed right on equality
-      if ((prevDiff < 0 && currDiff >= 0) || (prevDiff > 0 && currDiff <= 0) || Math.abs(currDiff) <= 1) {
-        const leader = currDiff >= 0 ? series[0].name : series[1].name;
-        const trailer = currDiff >= 0 ? series[1].name : series[0].name;
+      if ((prevDiff < 0 && currDiff >= 0) || (prevDiff > 0 && currDiff <= 0) || currDiff === 0) {
         milestones[i] = {
           type: 'crossover',
           tag: 'CROSSOVER POINT',
           label: `${series[0].name} & ${series[1].name} Parity`,
-          explanation: `Equilibrium threshold reached at ${labels[i]}. ${leader} overtakes ${trailer} (${s1[i]} vs ${s2[i]}), initiating a strategic shift in regime.`,
+          explanation: `${series[0].name} and ${series[1].name} cross or have similar displayed values at ${labels[i]} (${s1[i]} vs ${s2[i]}). This alone does not explain a cause.`,
           metricDelta: `${s1[i]} vs ${s2[i]}`,
           color: '#38bdf8',
           isAnomaly: false,
@@ -150,9 +148,9 @@ export function detectSeriesCharacteristics(
       if (!milestones[maxIdx]) {
         milestones[maxIdx] = {
           type: 'peak',
-          tag: 'CYCLE PEAK',
+          tag: 'SERIES MAXIMUM',
           label: `Peak ${primarySeries.name}`,
-          explanation: `Maximum observed level reached at ${labels[maxIdx]} with ${maxVal}. Operates at 100% relative capacity ceiling.`,
+          explanation: `Highest value in the displayed series: ${maxVal} at ${labels[maxIdx]}. This is not necessarily a capacity limit.`,
           metricDelta: `High: ${maxVal}`,
           color: '#34d399',
           isAnomaly: false,
@@ -167,7 +165,7 @@ export function detectSeriesCharacteristics(
           type: 'trough',
           tag: 'TROUGH FLOOR',
           label: `Minimum ${primarySeries.name}`,
-          explanation: `Trough valley observed at ${labels[minIdx]} (${minVal}). Represents optimal exhaustion or recovery baseline.`,
+          explanation: `Lowest value in the displayed series: ${minVal} at ${labels[minIdx]}. No optimum is inferred.`,
           metricDelta: `Low: ${minVal}`,
           color: '#fbbf24',
           isAnomaly: false,
@@ -178,13 +176,13 @@ export function detectSeriesCharacteristics(
     // Statistical Anomaly / Sudden Slope Discontinuity (> 1.6 std dev step change)
     for (let i = 1; i < n; i++) {
       const stepDelta = Math.abs(vals[i] - vals[i - 1]);
-      if (stdDev > 4 && stepDelta > 1.6 * stdDev && !milestones[i]) {
+      if (stdDev > 0 && stepDelta > 1.6 * stdDev && !milestones[i]) {
         const direction = vals[i] > vals[i - 1] ? 'surge' : 'sharp decline';
         milestones[i] = {
           type: 'anomaly',
-          tag: 'ANOMALY DETECTED',
+          tag: 'LARGE CHANGE',
           label: `Sudden ${direction.toUpperCase()}`,
-          explanation: `Discontinuous delta of ${vals[i] - vals[i - 1] > 0 ? '+' : ''}${vals[i] - vals[i - 1]} between ${labels[i - 1]} and ${labels[i]}. Statistical variance exceeds standard operating tolerance.`,
+          explanation: `Discontinuous delta of ${vals[i] - vals[i - 1] > 0 ? '+' : ''}${vals[i] - vals[i - 1]} between ${labels[i - 1]} and ${labels[i]}. This is a large change within the displayed series; it does not establish an operating limit.`,
           metricDelta: `${vals[i] - vals[i - 1] > 0 ? '+' : ''}${vals[i] - vals[i - 1]}`,
           color: '#f43f5e',
           isAnomaly: true,
@@ -269,15 +267,12 @@ export function resolveChartAnnotation({
   let metricDelta = primary ? primary.formattedValue : undefined;
 
   if (secondary && primary) {
-    const total = primary.value + secondary.value;
-    const pct0 = total > 0 ? Math.round((primary.value / total) * 100) : 50;
-    const pct1 = 100 - pct0;
-    tag = `${primary.name.toUpperCase().slice(0, 14)} RATIO`;
-    explanation = `At ${pointLabel}, ${primary.name} represents ${primary.formattedValue} (${pct0}%) while ${secondary.name} holds ${secondary.formattedValue} (${pct1}%). Operating balance remains steady.`;
-    metricDelta = `${pct0}% vs ${pct1}%`;
+    tag = 'DISPLAYED VALUES';
+    explanation = `At ${pointLabel}, ${primary.name} is ${primary.formattedValue} and ${secondary.name} is ${secondary.formattedValue}.`;
+    metricDelta = `${primary.formattedValue} vs ${secondary.formattedValue}`;
   } else if (primary) {
     tag = 'CURRENT VALUE';
-    explanation = `${primary.name} records ${primary.formattedValue} at ${pointLabel}. Within baseline projection envelope.`;
+    explanation = `${primary.name} records ${primary.formattedValue} at ${pointLabel}. This is the supplied value for this point.`;
   } else {
     explanation = `Selected step: ${pointLabel}.`;
   }
