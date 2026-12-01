@@ -291,6 +291,7 @@ export interface MinimalInfographicData {
     numbers: 'illustrative' | 'user-provided';
     model?: string;
   };
+  lesson?: VisualLesson;
   originalPrompt?: string;
   createdAt: number;
   updatedAt: number;
@@ -301,4 +302,23 @@ export interface CloudProject {
   name: string;
   updatedAt: number;
   data: MinimalInfographicData;
+}
+
+
+export const LESSON_SCENE_IDS = ['overview', 'mechanism', 'example', 'exceptions'] as const;
+export type LessonSceneId = typeof LESSON_SCENE_IDS[number];
+export type ReaderLevel = 'beginner' | 'intermediate' | 'advanced';
+/** A scene is a complete visual, without nesting another lesson. */
+export type LessonSceneContent = Omit<MinimalInfographicData, 'lesson'>;
+export interface LessonScene {
+  id: LessonSceneId;
+  title: string;
+  question: string;
+  focusNodeIds: string[];
+  content?: LessonSceneContent;
+}
+export interface VisualLesson {
+  version: 1;
+  audience: ReaderLevel;
+  scenes: LessonScene[];
 }

@@ -6,7 +6,8 @@
 export async function postJsonWithRetry<T>(
   url: string,
   payload: unknown,
-  maxAttempts = 2
+  maxAttempts = 2,
+  signal?: AbortSignal
 ): Promise<T> {
   let lastErrorMessage = 'Request failed. Please try again.';
 
@@ -19,7 +20,7 @@ export async function postJsonWithRetry<T>(
           Accept: 'application/json',
         },
         body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(60000),
+        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(60000)]) : AbortSignal.timeout(60000),
       });
 
       const contentType = (res.headers.get('content-type') || '').toLowerCase();

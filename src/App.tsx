@@ -2,6 +2,9 @@ import React, { useState, useEffect, useRef } from 'react';
 import { MinimalInfographicData } from './types/infographic';
 import { SAMPLE_INFOGRAPHICS } from './data/sampleInfographics';
 import { PromptBar, BlueprintCarousel } from './components/PromptBar';
+import { useLesson } from './hooks/useLesson';
+import { withLesson, SCENE_LABELS } from './utils/lesson';
+import { LessonNavigator } from './components/LessonNavigator';
 import { InfographicCanvas } from './components/InfographicCanvas';
 import { SynthesisLoadingState } from './components/SynthesisLoadingState';
 import { EmptyCanvasNudge } from './components/EmptyCanvasNudge';
@@ -33,7 +36,7 @@ const DEFAULT_EVERYDAY_SAMPLE_INDEX = 21; // "How does a mortgage work?"
 export default function App() {
   // Start with a live everyday diagram visible on first load at 1440×900 and 390×844
   const [data, setData] = useState<MinimalInfographicData | null>(
-    () => hasPersistedData() ? loadPersistedInfographic() : SAMPLE_INFOGRAPHICS[DEFAULT_EVERYDAY_SAMPLE_INDEX] || SAMPLE_INFOGRAPHICS[0]
+    () => { const initial = hasPersistedData() ? loadPersistedInfographic() : SAMPLE_INFOGRAPHICS[DEFAULT_EVERYDAY_SAMPLE_INDEX] || SAMPLE_INFOGRAPHICS[0]; return initial ? withLesson(initial) : null; }
   );
   const [isLoading, setIsLoading] = useState(false);
   const [isAiRefining, setIsAiRefining] = useState(false);
@@ -46,11 +49,13 @@ export default function App() {
 
   const updateData = (next: MinimalInfographicData) => {
     if (data) setHistory(previous => [...previous.slice(-19), data]);
-    setData(next);
+    setData(withLesson(next));
   };
+  const lesson = useLesson(data, updateData);
   const undo = () => {
     const previous = history[history.length - 1];
     if (!previous) return;
+    lesson.reset();
     setData(previous);
     setCurrentPrompt(previous.originalPrompt || '');
     setHistory(history.slice(0, -1));
@@ -99,7 +104,7 @@ export default function App() {
   };
 
   const handleOpenEvalResultInWorkspace = (evalData: MinimalInfographicData, prompt: string) => {
-    updateData(evalData);
+    lesson.replaceDocument(evalData);
     setCurrentPrompt(prompt);
     closeEvalPage();
     showToast(`Loaded "${evalData.title}" into workspace`);
@@ -129,7 +134,7 @@ export default function App() {
       const res = await fetch(`/api/share/${shareId}`);
       if (!res.ok) throw new Error('This share link is unavailable. Your current visual has been kept.');
       const shared = parseInfographic(await res.json());
-      updateData(shared);
+      lesson.replaceDocument(shared);
       setCurrentPrompt(shared.originalPrompt || '');
       showToast('Loaded shared infographic');
     } catch (err) {
@@ -157,6 +162,7 @@ export default function App() {
 
   // Generate new infographic from natural language prompt
   const handleGenerate = async (prompt: string, audience = 'beginner') => {
+    lesson.cancel();
     try {
       setIsLoading(true);
       setErrorMessage(null);
@@ -168,7 +174,7 @@ export default function App() {
         { prompt, audience },
         1
       );
-      updateData(parseInfographic(generated));
+      lesson.replaceDocument(parseInfographic(generated));
       showToast('Infographic generated!');
     } catch (err: any) {
       console.error('Generation error:', err);
@@ -184,15 +190,7 @@ export default function App() {
       setIsAiRefining(true);
       setErrorMessage(null);
 
-      const refined = await postJsonWithRetry<MinimalInfographicData>(
-        '/api/infographic/generate',
-        {
-          currentData: data,
-          editInstruction,
-        },
-        1
-      );
-      updateData(parseInfographic(refined));
+      await lesson.refine(editInstruction);
       showToast('Refinement applied!');
     } catch (err: any) {
       console.error('AI refinement error:', err);
@@ -255,17 +253,22 @@ export default function App() {
       textLower.includes('vaccine') ||
       textLower.includes('immunit') ||
       textLower.includes('biology') ||
-      textLower.includes('energy')
+      textLower.includes('energy') ||
+      textLower.includes('rain') ||
+      textLower.includes('weather') ||
+      textLower.includes('atmosphere') ||
+      textLower.includes('photosynthesis')
     ) {
       return { emoji: '🔬', category: 'Science' };
     }
-    return { emoji: '💻', category: 'Tech' };
+    if (/software|architecture|database|backend|microservice|api|computer|network|wi-fi/.test(textLower)) return { emoji: '💻', category: 'Tech' };
+    return { emoji: '✦', category: 'General' };
   }, [data]);
 
   const handleSelectSample = (index: number) => {
     const sample = SAMPLE_INFOGRAPHICS[index];
     if (sample) {
-      updateData(sample);
+      lesson.replaceDocument(sample);
       if (sample.originalPrompt) {
         setCurrentPrompt(sample.originalPrompt);
       }
@@ -275,7 +278,7 @@ export default function App() {
   };
 
   const handleSelectTemplate = (template: TemplateItem) => {
-    updateData(template.data);
+    lesson.replaceDocument(template.data);
     setCurrentPrompt(template.starterPrompt);
     setIsTemplateGalleryOpen(false);
     showToast(`Loaded template: ${template.title}`);
@@ -283,6 +286,7 @@ export default function App() {
   };
 
   const handleResetToDefault = () => {
+    lesson.reset();
     setSaveStatus(persistEmptyWorkspace() ? 'saved' : 'error');
     setData(null);
     setHistory([]);
@@ -330,11 +334,12 @@ export default function App() {
         {/* Compact Top Bar, 1-Line Hero, Prompt Bar & Instant Example Chips */}
         <PromptBar
           onGenerate={handleGenerate}
-          isLoading={isLoading}
+          isLoading={isLoading || isAiRefining}
           onOpenTemplates={() => setIsTemplateGalleryOpen(true)}
           onStartTour={() => setIsTourOpen(true)}
           onOpenEval={IS_DEV ? openEvalPage : undefined}
           currentPrompt={currentPrompt}
+          compact={data?.generationInfo?.origin === 'ai'}
         />
 
         {/* Primary Canvas (Visible Above the Fold at 1440×900 and 390×844) */}
@@ -343,10 +348,14 @@ export default function App() {
             <div className="w-full flex justify-center">
               <SynthesisLoadingState promptText={currentPrompt} />
             </div>
-          ) : data ? (
+          ) : data && lesson.document ? (
+            <>
+            <LessonNavigator data={lesson.document} selectedId={lesson.selectedId} loading={lesson.loading} disabled={isAiRefining} onSelect={lesson.selectScene} />
+            <div role="tabpanel" id="lesson-view" aria-labelledby={`lesson-tab-${lesson.selectedId}`} aria-busy={Boolean(lesson.loading)}>
+            {lesson.loading ? <SynthesisLoadingState promptText={`${SCENE_LABELS[lesson.selectedId]} · ${lesson.document.lesson!.scenes.find(scene => scene.id === lesson.selectedId)?.question}`} /> : lesson.displayedData ? (
             <InfographicCanvas
-              key={data.id}
-              data={data}
+              key={lesson.displayedData.id}
+              data={lesson.displayedData}
               saveStatus={saveStatus}
               onUndo={history.length ? undo : undefined}
               domainInfo={currentDomainInfo}
@@ -355,6 +364,10 @@ export default function App() {
               onOpenExport={() => setIsExportOpen(true)}
               onReset={handleResetToDefault}
             />
+            ) : <div className="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-6 space-y-3"><h3 className="font-semibold">Create the {SCENE_LABELS[lesson.selectedId].toLowerCase()} view</h3><p className="text-sm text-zinc-400">Explore the next part of this lesson with a connected visual.</p><button type="button" onClick={() => lesson.selectScene(lesson.selectedId)} className="rounded-xl bg-blue-600 px-4 py-2 text-sm">Generate this view</button></div>}
+            {lesson.error && <div role="alert" className="mt-3 rounded-xl border border-amber-800/50 bg-amber-950/20 p-4 text-sm text-amber-200 space-y-3"><p>{lesson.error}</p><div className="flex gap-3"><button type="button" onClick={() => lesson.selectScene(lesson.selectedId)} className="underline">Try this view again</button><button type="button" onClick={() => lesson.selectScene('overview')} className="underline">Back to overview</button></div></div>}
+            </div>
+            </>
           ) : (
             <EmptyCanvasNudge
               onSelectSample={handleSelectSample}
@@ -379,13 +392,13 @@ export default function App() {
       />
 
       {/* Slide-over Live Editor Drawer */}
-      {data && (
+      {data && lesson.displayedData && (
         <LiveEditorDrawer
           isOpen={isEditorOpen}
           onClose={() => setIsEditorOpen(false)}
-          data={data}
+          data={lesson.displayedData}
           saveStatus={saveStatus}
-          onChange={updateData}
+          onChange={lesson.updateCurrentView}
           onAiRefine={handleAiRefine}
           isAiRefining={isAiRefining}
           onReset={handleResetToDefault}

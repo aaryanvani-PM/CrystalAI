@@ -23,36 +23,40 @@ export const ShareModal: React.FC<Props> = ({ isOpen, onClose, data }) => {
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedEmbed, setCopiedEmbed] = useState(false);
 
+  const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    if (isOpen) {
-      createShareLink();
-    }
+    if (!isOpen) return;
+    const controller = new AbortController();
+    createShareLink(controller.signal);
+    return () => controller.abort();
   }, [isOpen]);
 
-  const createShareLink = async () => {
+  const createShareLink = async (signal?: AbortSignal) => {
+    setShareId(null);
+    setError(null);
+    setCopiedLink(false);
+    setCopiedEmbed(false);
     try {
       setIsLoading(true);
       const res = await fetch('/api/share', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ data }),
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ data }), signal,
       });
       const result = await res.json();
-      if (result.shareId) {
-        setShareId(result.shareId);
-      }
-    } catch (err) {
-      console.error('Failed to create share link:', err);
+      if (!res.ok || typeof result.shareId !== 'string') throw new Error(result.error || 'The share snapshot could not be saved.');
+      if (!signal?.aborted) setShareId(result.shareId);
+    } catch (error) {
+      if (!signal?.aborted) setError(error instanceof Error ? error.message : 'The share snapshot could not be saved.');
     } finally {
-      setIsLoading(false);
+      if (!signal?.aborted) setIsLoading(false);
     }
   };
 
   if (!isOpen) return null;
 
   const currentUrl = typeof window !== 'undefined' ? window.location.origin : '';
-  const shareableUrl = shareId ? `${currentUrl}?share=${shareId}` : `${currentUrl}`;
-  const embedCode = `<iframe src="${shareableUrl}" width="100%" height="700" frameborder="0"></iframe>`;
+  const shareableUrl = shareId ? `${currentUrl}?share=${shareId}` : '';
+  const embedCode = shareId ? `<iframe src="${shareableUrl}" width="100%" height="700" frameborder="0"></iframe>` : '';
 
   const handleCopyLink = () => {
     navigator.clipboard.writeText(shareableUrl);
@@ -73,10 +77,11 @@ export const ShareModal: React.FC<Props> = ({ isOpen, onClose, data }) => {
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800 bg-[#090d16]">
           <div className="flex items-center gap-2">
             <Share2 className="w-5 h-5 text-sky-400" />
-            <h3 className="text-base font-bold text-white">Share & Collaborate</h3>
+            <h3 className="text-base font-bold text-white">Share this lesson</h3>
           </div>
           <button
             onClick={onClose}
+            aria-label="Close share"
             className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
           >
             <X className="w-5 h-5" />
@@ -88,10 +93,11 @@ export const ShareModal: React.FC<Props> = ({ isOpen, onClose, data }) => {
           <div className="flex items-start gap-3 p-3.5 rounded-xl border border-slate-800 bg-slate-900/40">
             <Users className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
             <p className="text-slate-300 leading-relaxed">
-              Anyone with this shareable link can view this interactive infographic with responsive tooltips and export its assets for presentations or team reports.
+              Anyone with this link can view the lesson snapshot and its saved views. It includes {1 + (data.lesson?.scenes.filter(scene => scene.content).length || 0)} of 4 views; creating missing views requires AI generation on this server.
             </p>
           </div>
 
+          {error && <div role="alert" className="rounded-xl border border-amber-800 p-3 text-amber-200"><p>{error}</p><button type="button" onClick={() => createShareLink()} className="underline mt-2">Try creating the snapshot again</button></div>}
           {/* Share Link */}
           <div>
             <label className="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
@@ -102,13 +108,14 @@ export const ShareModal: React.FC<Props> = ({ isOpen, onClose, data }) => {
               <input
                 type="text"
                 readOnly
-                value={isLoading ? 'Creating cloud link...' : shareableUrl}
+                value={isLoading ? 'Creating lesson snapshot…' : shareableUrl}
+                aria-label="Lesson share link"
                 className="flex-1 px-3 py-2.5 rounded-xl bg-[#090d16] border border-slate-800 text-slate-200 font-mono text-xs select-all focus:outline-none"
               />
               <button
                 type="button"
                 onClick={handleCopyLink}
-                disabled={isLoading}
+                disabled={isLoading || !shareId}
                 className="px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-white font-semibold flex items-center gap-1.5 shadow-md shadow-sky-500/20 cursor-pointer disabled:opacity-50 shrink-0"
               >
                 {isLoading ? (
@@ -144,7 +151,7 @@ export const ShareModal: React.FC<Props> = ({ isOpen, onClose, data }) => {
               <button
                 type="button"
                 onClick={handleCopyEmbed}
-                disabled={isLoading}
+                disabled={isLoading || !shareId}
                 className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
               >
                 {copiedEmbed ? (

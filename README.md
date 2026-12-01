@@ -10,10 +10,11 @@ The interface is branded **VisualizerAI**. This is a React/TypeScript prototype 
 
 1. Choose a sample, or enter a question and select the reader's level.
 2. Generated explanations include a learning goal, a main takeaway, assumptions, and an optional illustrative example.
-3. Explore the spatial diagram beside its explanation on desktop. On phones, use readable guided steps and labeled connections instead of a shrunken diagram.
-4. Edit titles and descriptions directly, or ask AI to refine the visual. Undo returns to the previous document state during this browser session.
-5. Work and prompts save on this device and restore on refresh. A cleared workspace also stays empty. Save errors are shown instead of claiming success.
-6. Export structured JSON, an image, or a PDF; sharing creates a snapshot on the same server.
+3. Move through four connected views: **Overview → Mechanism → Worked example → Exceptions**. Each deeper view gets its own visual and guided explanation, built from the overview. It is generated only on first open and then cached in the lesson.
+4. Explore spatial diagrams beside their explanations on desktop. On smaller screens, use readable guided steps and labeled connections instead of a shrunken diagram.
+5. Edit the active view, or ask AI to refine it. Refining a deeper view preserves the overview and other views; refining the overview creates a new lesson plan and clears deeper views so they cannot contradict the changed explanation. Undo returns to the previous document state during this browser session.
+6. Work, cached views, and prompts save on this device and restore on refresh. A cleared workspace also stays empty. Save errors are shown instead of claiming success.
+7. Export JSON to retain the full lesson and its cached views. Images/PDFs capture the active view. Sharing saves all generated views in a snapshot on the same server; ungenerated views can be created later when AI generation is configured.
 
 ## What is implemented
 
@@ -29,11 +30,11 @@ All bundled samples and templates remain loadable. Generated cards receive stric
 ## Trust and generation behavior
 
 - Generated explanations and all numeric examples are **unverified**. The UI labels illustrative numbers. There is no retrieval, source verification, measured analytics connection, or validated domain simulation.
-- The prompt asks the model to plan a learning goal and takeaway before expressing the concept as a visual. This is one structured generation request, not a separate research/planning service.
+- The initial request produces an overview, learning goal, takeaway, and three specific questions for deeper views. Opening a new view sends the overview, reader level, and that view's question to the model. Mechanism views unpack causal transformations; examples follow one concrete case; exceptions show meaningful conditions and alternate outcomes. Each view is independently validated. Deeper views use a smaller flow-only response schema, with a layout selected to fit their relationships. This is not a source-retrieval or fact-checking service.
 - The API validates requests and every completed response, including card/configuration matching, unique IDs, node references, chart lengths, annotation indices, finite numeric values, and slider ranges.
 - Generated flows must include connected nodes, explicitly labeled relationships, guided steps, and reasons. They are rejected rather than silently truncated into an incomplete diagram.
 - Text budget violations receive at most one shortening request per candidate. Repairs can change only the fields originally identified as over budget; the result is validated again.
-- Generation tries configured models in sequence with a 12-second timeout per main provider call; optional text repair has an 8-second timeout. There is a targeted compatibility retry for rejected schema constraints. The browser bounds a request at 60 seconds and does not automatically repeat generation POSTs.
+- Generation tries configured models in sequence with a 12-second timeout per overview provider call (20 seconds for a deeper view); optional text repair has an 8-second timeout. There is a targeted compatibility retry for rejected schema constraints. The browser bounds a request at 60 seconds and does not automatically repeat generation POSTs.
 - If all attempts fail, the API returns a categorized error. There is **no keyword-template fallback masquerading as generation**. Missing configuration, quota limits, timeouts, unavailable models, and invalid generated output have separate messages.
 - Loading UI indicates that work is pending; it does not invent completion percentages.
 - Chart-derived callouts report observed values and changes. They do not infer an optimum, capacity ceiling, or a cause from a numerical pattern.
@@ -49,7 +50,7 @@ npm run dev
 
 Open `http://localhost:3000`. Samples, editing, saving, and sharing work without an AI key. Live generation requires `GEMINI_API_KEY` in `.env` or the deployment environment. Use `.env.example` as a starting point.
 
-`GEMINI_MODELS` optionally sets a comma-separated list of model IDs in failover order. The defaults preserve the prototype's configuration; availability must be checked against the deploying account. Never put API keys into frontend variables or commits.
+`GEMINI_MODELS` optionally sets a comma-separated list of model IDs in failover order. The defaults use `gemini-3.5-flash-lite`, then `gemini-3.8-flash`. Both require model availability and quota in the deploying account. Never put API keys into frontend variables or commits.
 
 ```bash
 npm test        # Unit and local HTTP integration tests; no AI credentials or paid calls
@@ -76,11 +77,11 @@ flowchart LR
     UI --> E[Exports loaded on demand]
 ```
 
-Generation accepts `{ prompt, audience? }`, or `{ currentData, editInstruction, audience? }`. `audience` is `beginner`, `intermediate`, or `advanced`. Successful documents include `explanation` and `generationInfo` metadata; older samples do not need these fields.
+Generation accepts `{ prompt, audience? }`, or `{ currentData, editInstruction, audience? }`. Deeper views use `{ currentData, sceneId }`, where `sceneId` is `mechanism`, `example`, or `exceptions`; include `editInstruction` to refine a cached view. The response is a standalone visual to cache in the parent lesson. Overview responses include a versioned `lesson` with four ordered scene descriptors, their overview concept references, and optional cached content. Nested lessons are excluded from scene content. `audience` is `beginner`, `intermediate`, or `advanced`. Successful documents include `explanation` and `generationInfo` metadata; older samples do not need these fields.
 
 ## Validation coverage
 
-Tests cover bundled-content compatibility, malformed cards, duplicate/missing references, chart data lengths and nonfinite values, generation budgets, signed/small chart scales, transparent allocation math, cautious annotations, saved-content recovery, and save failures. Local HTTP tests inject simulated provider responses to exercise success, model failover, invalid output, missing configuration, quota errors, and timeouts. They do not establish live model quality or availability.
+Tests cover bundled-content compatibility, malformed cards, duplicate/missing references, chart data lengths and nonfinite values, generation budgets, signed/small chart scales, transparent allocation math, cautious annotations, saved-content recovery, and save failures. Local HTTP tests inject simulated provider responses to exercise success, model failover, invalid output, missing configuration, quota errors, and timeouts. Tests also cover legacy lesson upgrades, view identity and references, independent view refinement, stale-cache invalidation after overview changes, constrained scene prompts, full-lesson share snapshots, and cached-view persistence. They do not establish live model quality or availability.
 
 Manual browser checks should include desktop and mobile reading, next/previous steps, relationship disclosure, edit/refresh recovery, cleared-workspace recovery, and missing-key behavior. Visual quality and comprehension still need a broader prompt benchmark with real model responses.
 
@@ -90,6 +91,6 @@ Manual browser checks should include desktop and mobile reading, next/previous s
 - Share links are bearer links: anyone holding a link can view its snapshot. They have no expiry or revocation UI. Storage can diverge across replicas or disappear on ephemeral disks. `.data/` and `.env` are ignored by Git.
 - Undo is session-only; it is not durable revision history. AI refinement regenerates a full document and can still change unrelated content despite the preservation instruction.
 - PNG/PDF capture the currently displayed view. PDF embeds a raster image. SVG uses an HTML `foreignObject` wrapper and is not a portable native-vector export. React/HTML exports remain starter placeholders, not complete interactive reproductions.
-- The explanation model still produces a single visual document. Linked multi-scene explanations, comparison matrices, annotated structures, source retrieval, claim-level provenance, and broader comprehension evaluation remain future work.
+- Connected lessons currently use four fixed teaching views. Comparison matrices, annotated structures, source retrieval, claim-level provenance, and broader comprehension evaluation remain future work. Deeper views use additional provider requests on first creation; revisiting a cached view does not generate again. Cancelling navigation stops the browser from applying a late response, but does not guarantee cancellation of an upstream request already in progress.
 
 No generation accuracy, learning improvement, or speed benchmark is claimed.

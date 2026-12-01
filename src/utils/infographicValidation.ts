@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { TEXT_BUDGET, type MinimalInfographicData } from '../types/infographic';
+import { TEXT_BUDGET, LESSON_SCENE_IDS, type MinimalInfographicData } from '../types/infographic';
 
 const text = z.string().trim().min(1).max(8000);
 const optionalText = z.string().max(8000).optional();
@@ -48,7 +48,7 @@ const slider = z.object({
   }
 });
 
-export const infographicSchema = z.object({
+const cardObjectSchema = z.object({
   id: text, title: text, subtitle: z.string(),
   cardType: z.enum(['flow', 'stepper-pipeline', 'scenario-area', 'dynamic-slider-schedule']),
   flowConfig: flow.optional(), pipelineConfig: pipeline.optional(), sliderConfig: slider.optional(),
@@ -58,7 +58,9 @@ export const infographicSchema = z.object({
   explanation: z.object({ learningGoal: text, takeaway: text, assumptions: z.array(text).max(6), example: optionalText }).optional(),
   generationInfo: z.object({ origin: z.enum(['ai', 'sample']), numbers: z.enum(['illustrative', 'user-provided']), model: optionalText }).optional(),
   originalPrompt: optionalText, createdAt: number, updatedAt: number,
-}).superRefine((value, ctx) => {
+});
+
+function validateCard(value: z.infer<typeof cardObjectSchema>, ctx: z.RefinementCtx) {
   const configKey = ({ flow: 'flowConfig', 'stepper-pipeline': 'pipelineConfig', 'scenario-area': 'switcherConfig', 'dynamic-slider-schedule': 'sliderConfig' } as const)[value.cardType];
   if (!value[configKey]) ctx.addIssue({ code: 'custom', path: [configKey], message: 'The selected visual needs its matching configuration.' });
   const checkIds = (items: { id: string }[], path: string) => {
@@ -83,6 +85,36 @@ export const infographicSchema = z.object({
     checkIds(value.switcherConfig.scenarios, 'switcherConfig');
     if (!value.switcherConfig.scenarios.some(s => s.id === value.switcherConfig!.activeScenarioId)) ctx.addIssue({ code: 'custom', path: ['switcherConfig', 'activeScenarioId'], message: 'Selected scenario is missing.' });
   }
+}
+
+const standaloneCardSchema = cardObjectSchema.superRefine(validateCard);
+const sceneSchema = z.object({
+  id: z.enum(LESSON_SCENE_IDS), title: z.string().trim().min(1).max(60),
+  question: z.string().trim().min(1).max(240), focusNodeIds: z.array(text).max(7),
+  content: standaloneCardSchema.optional(),
+}).superRefine((scene, ctx) => {
+  if (scene.id === 'overview' && scene.content) ctx.addIssue({ code: 'custom', message: 'The overview is stored on the document, not duplicated in a scene.' });
+  if (scene.content) {
+    try { validateGeneratedInfographic(scene.content); }
+    catch { ctx.addIssue({ code: 'custom', path: ['content'], message: 'A saved view must contain a complete visual within the display budgets.' }); }
+  }
+});
+export const lessonPlanSchema = z.object({
+  mechanismQuestion: z.string().trim().min(1).max(240),
+  exampleQuestion: z.string().trim().min(1).max(240),
+  exceptionsQuestion: z.string().trim().min(1).max(240),
+});
+export const infographicSchema = cardObjectSchema.extend({
+  lesson: z.object({ version: z.literal(1), audience: z.enum(['beginner', 'intermediate', 'advanced']), scenes: z.array(sceneSchema).length(4) }).optional(),
+}).superRefine((value, ctx) => {
+  validateCard(value, ctx);
+  if (!value.lesson) return;
+  if (value.lesson.scenes.map(scene => scene.id).join(',') !== LESSON_SCENE_IDS.join(',')) ctx.addIssue({ code: 'custom', path: ['lesson', 'scenes'], message: 'A lesson needs the four views in order.' });
+  const nodeIds = new Set((value.flowConfig?.nodes || value.pipelineConfig?.nodes || []).map(node => node.id));
+  value.lesson.scenes.forEach((scene, index) => {
+    if (scene.focusNodeIds.some(id => !nodeIds.has(id))) ctx.addIssue({ code: 'custom', path: ['lesson', 'scenes', index, 'focusNodeIds'], message: 'View references a missing overview concept.' });
+    if (scene.content?.id === value.id) ctx.addIssue({ code: 'custom', path: ['lesson', 'scenes', index, 'content'], message: 'A deeper view needs its own identity.' });
+  });
 });
 
 export function parseInfographic(value: unknown): MinimalInfographicData {
