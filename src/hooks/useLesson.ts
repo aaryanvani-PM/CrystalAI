@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { LessonSceneId, MinimalInfographicData } from '../types/infographic';
 import { cacheScene, sceneDocument, withLesson } from '../utils/lesson';
-import { parseInfographic } from '../utils/infographicValidation';
+import { conceptBasicsSchema, parseInfographic } from '../utils/infographicValidation';
 import { postJsonWithRetry } from '../utils/api';
 
 export function useLesson(data: MinimalInfographicData | null, onChange: (data: MinimalInfographicData) => void) {
@@ -59,8 +59,21 @@ export function useLesson(data: MinimalInfographicData | null, onChange: (data: 
     else onChange(cacheScene(source, target, refined));
   };
 
+  const explainBasics = async (signal: AbortSignal) => {
+    const source = current.current;
+    const target = selectedId;
+    const view = source && sceneDocument(source, target);
+    if (!source || !view) return;
+    const { lesson: _lesson, ...standalone } = view as MinimalInfographicData;
+    const basics = conceptBasicsSchema.parse(await postJsonWithRetry('/api/infographic/basics', { currentData: standalone }, 1, signal));
+    if (signal.aborted) return;
+    if (current.current !== source) throw new Error('This lesson changed while the basics were being created. Try again to use the latest version.');
+    const updated = { ...view, basics, updatedAt: Date.now() };
+    onChange(target === 'overview' ? updated : cacheScene(source, target, updated));
+  };
+
   return {
-    document, selectedId, loading, error, selectScene, reset, cancel, refine, updateCurrentView,
+    document, selectedId, loading, error, selectScene, reset, cancel, refine, updateCurrentView, explainBasics,
     displayedData: document ? sceneDocument(document, selectedId) : null,
     replaceDocument: (next: MinimalInfographicData) => { reset(); onChange(withLesson(next)); },
   };

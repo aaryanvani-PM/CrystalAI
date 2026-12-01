@@ -3,6 +3,9 @@
  * server validation/repair, and UI rendering (never truncated with "…").
  */
 export const TEXT_BUDGET = {
+  basicTerm: 48,
+  basicMeaning: 240,
+  basicExample: 180,
   title: 60,
   subtitle: 90,
   nodeLabel: 24,
@@ -280,6 +283,7 @@ export interface MinimalInfographicData {
     text: string;
   };
 
+  basics?: ConceptBasics;
   explanation?: {
     learningGoal: string;
     takeaway: string;
@@ -308,6 +312,14 @@ export interface CloudProject {
 export const LESSON_SCENE_IDS = ['overview', 'mechanism', 'example', 'exceptions'] as const;
 export type LessonSceneId = typeof LESSON_SCENE_IDS[number];
 export type ReaderLevel = 'beginner' | 'intermediate' | 'advanced';
+/** Prerequisites come before the mechanism; the small example is illustrative. */
+export interface ConceptBasics {
+  term: string;
+  meaning: string;
+  terms: Array<{ term: string; meaning: string }>;
+  miniExample: { before: string; change: string; after: string };
+  distinction?: string;
+}
 /** A scene is a complete visual, without nesting another lesson. */
 export type LessonSceneContent = Omit<MinimalInfographicData, 'lesson'>;
 export interface LessonScene {

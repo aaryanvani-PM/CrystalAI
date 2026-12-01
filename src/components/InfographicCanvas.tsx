@@ -4,6 +4,7 @@ import { ScenarioAreaCard } from './cards/ScenarioAreaCard';
 import { DynamicSliderScheduleCard } from './cards/DynamicSliderScheduleCard';
 import { PipelineStepperCard } from './cards/PipelineStepperCard';
 import { FlowDiagramCard } from './cards/FlowDiagramCard';
+import { ConceptBasics } from './ConceptBasics';
 import {
   Sliders,
   Share2,
@@ -26,6 +27,7 @@ interface Props {
   onOpenShare?: () => void;
   onOpenExport?: () => void;
   onReset?: () => void;
+  onExplainBasics?: (signal: AbortSignal) => Promise<void>;
 }
 
 export const InfographicCanvas: React.FC<Props> = ({
@@ -37,6 +39,7 @@ export const InfographicCanvas: React.FC<Props> = ({
   onOpenShare,
   onOpenExport,
   onReset,
+  onExplainBasics,
 }) => {
   const [zoom, setZoom] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -216,6 +219,7 @@ export const InfographicCanvas: React.FC<Props> = ({
         <p className="text-xs text-amber-200/80">
           {data.generationInfo?.origin === 'ai' ? 'AI-generated explanation' : 'Example visual'} · Numbers are illustrative and unverified.
         </p>
+        <ConceptBasics basics={data.basics} onGenerate={onExplainBasics} />
         {data.explanation && (
           <section aria-label="Explanation overview" className="rounded-2xl border border-blue-500/20 bg-blue-500/5 p-4 space-y-2">
             <p className="text-xs font-medium text-blue-300">What you’ll understand · {data.explanation.learningGoal}</p>

@@ -9,7 +9,7 @@ The interface is branded **VisualizerAI**. This is a React/TypeScript prototype 
 ## Explanation workflow
 
 1. Choose a sample, or enter a question and select the reader's level.
-2. Generated explanations include a learning goal, a main takeaway, assumptions, and an optional illustrative example.
+2. Start with the core concept's plain meaning, expandable definitions of essential terms, and a small illustrative **before → change → after** visual. New overviews include these basics automatically. Older saved visuals offer **Explain the basics**, which adds only the introduction and preserves the diagram and cached views. Then read the learning goal, takeaway, and assumptions.
 3. Move through four connected views: **Overview → Mechanism → Worked example → Exceptions**. Each deeper view gets its own visual and guided explanation, built from the overview. It is generated only on first open and then cached in the lesson.
 4. Explore spatial diagrams beside their explanations on desktop. On smaller screens, use readable guided steps and labeled connections instead of a shrunken diagram.
 5. Edit the active view, or ask AI to refine it. Refining a deeper view preserves the overview and other views; refining the overview creates a new lesson plan and clears deeper views so they cannot contradict the changed explanation. Undo returns to the previous document state during this browser session.
@@ -37,6 +37,7 @@ All bundled samples and templates remain loadable. Generated cards receive stric
 - Generation tries configured models in sequence with a 12-second timeout per overview provider call (20 seconds for a deeper view); optional text repair has an 8-second timeout. There is a targeted compatibility retry for rejected schema constraints. The browser bounds a request at 60 seconds and does not automatically repeat generation POSTs.
 - If all attempts fail, the API returns a categorized error. There is **no keyword-template fallback masquerading as generation**. Missing configuration, quota limits, timeouts, unavailable models, and invalid generated output have separate messages.
 - Loading UI indicates that work is pending; it does not invent completion percentages.
+- Beginner introductions define the core term before discussing its mechanism. Definitions and example frames have enforced length limits. Bill/policy prompts instruct the model to distinguish the general concept from a specific proposal and acknowledge missing bill text; this is a generation constraint, not legal source verification.
 - Chart-derived callouts report observed values and changes. They do not infer an optimum, capacity ceiling, or a cause from a numerical pattern.
 
 ## Run locally
@@ -78,6 +79,8 @@ flowchart LR
 ```
 
 Generation accepts `{ prompt, audience? }`, or `{ currentData, editInstruction, audience? }`. Deeper views use `{ currentData, sceneId }`, where `sceneId` is `mechanism`, `example`, or `exceptions`; include `editInstruction` to refine a cached view. The response is a standalone visual to cache in the parent lesson. Overview responses include a versioned `lesson` with four ordered scene descriptors, their overview concept references, and optional cached content. Nested lessons are excluded from scene content. `audience` is `beginner`, `intermediate`, or `advanced`. Successful documents include `explanation` and `generationInfo` metadata; older samples do not need these fields.
+
+`POST /api/infographic/basics` accepts `{ currentData }` and returns only a validated `ConceptBasics` object. The browser attaches it to the selected visual with a stale-document guard; existing views remain intact. This uses a separate small response schema, a 28-second server deadline, and up to 12 seconds per configured model without automatic client retries. `basics` is optional when loading older documents and required for newly generated overviews. It survives persistence, JSON export, and lesson sharing.
 
 ## Validation coverage
 

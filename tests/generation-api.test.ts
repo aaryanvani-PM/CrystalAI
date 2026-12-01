@@ -13,6 +13,7 @@ const candidate = () => {
   data.flowConfig!.nodes.forEach(n => { n.label = n.label.slice(0, 24); if (n.shortNote) n.shortNote = n.shortNote.slice(0, 32); });
   data.flowConfig!.steps!.forEach(s => { s.shortName = s.shortName.slice(0, 14); });
   data.explanation = { learningGoal: 'Understand the sequence', takeaway: 'Each step prepares the next.', assumptions: ['A simplified example.'] };
+  data.basics = { term: 'Mortgage', meaning: 'A loan to buy a home, with the home used as security.', terms: [{ term: 'Interest', meaning: 'The charge for borrowing money.' }], miniExample: { before: 'An imagined buyer cannot pay the whole price.', change: 'A lender provides a loan secured by the home.', after: 'The buyer owns the home and repays the loan over time.' } };
   return { ...data, lessonPlan: { mechanismQuestion: 'How do the checks determine approval?', exampleQuestion: 'Follow one illustrative application through closing.', exceptionsQuestion: 'What changes when documents are incomplete?' } };
 };
 async function withApi(options: Parameters<typeof createApp>[0], check: (url: string) => Promise<void>) {
@@ -49,8 +50,59 @@ test('API fails over from malformed output, validates a complete card, and attac
     assert.deepEqual(body.lesson.scenes.map((scene: { id: string }) => scene.id), ['overview', 'mechanism', 'example', 'exceptions']);
     assert.equal(body.lesson.scenes[1].question, candidate().lessonPlan.mechanismQuestion);
     assert.ok(body.explanation.takeaway); assert.ok(body.id.startsWith('infographic-'));
+    assert.equal(body.basics.term, 'Mortgage');
   });
   assert.equal(calls, 2);
+});
+
+test('a new overview cannot succeed without its basic meaning', async () => {
+  const { basics: _basics, ...withoutBasics } = candidate();
+  await withApi({ hasApiKey: () => true, generate: (async () => ({ text: JSON.stringify(withoutBasics) })) as any }, async url => {
+    const response = await post(url, { prompt: 'What is a mortgage?' });
+    assert.equal(response.status, 502); assert.equal((await response.json()).code, 'INVALID_GENERATION');
+  });
+});
+
+test('older lessons can request only basics without sending cached views or changing them', async () => {
+  const root = cacheScene(withLesson(candidate()), 'example', { ...candidate(), id: 'existing-example' });
+  delete root.basics;
+  const before = JSON.stringify(root);
+  let calls = 0;
+  await withApi({ hasApiKey: () => true, generate: (async (_model: string, prompt: string, config: any) => {
+    calls++;
+    assert.match(prompt, /zero|never heard|never|MEANS/);
+    assert.match(prompt, /bill's exact changes need its text/);
+    assert.ok(!prompt.includes('existing-example'));
+    assert.equal(config.responseSchema.properties.flowConfig, undefined);
+    return { text: JSON.stringify(candidate().basics) };
+  }) as any }, async url => {
+    const response = await fetch(`${url}/api/infographic/basics`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ currentData: root }) });
+    assert.equal(response.status, 200); assert.deepEqual(await response.json(), candidate().basics);
+  });
+  assert.equal(calls, 1); assert.equal(JSON.stringify(root), before);
+});
+
+test('basics requests reject invalid documents and missing configuration before calling AI', async () => {
+  let calls = 0;
+  await withApi({ hasApiKey: () => false, generate: (async () => { calls++; }) as any }, async url => {
+    const request = (currentData: unknown) => fetch(`${url}/api/infographic/basics`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ currentData }) });
+    assert.equal((await request({ title: 'Incomplete' })).status, 400);
+    assert.equal((await request(candidate())).status, 503);
+  });
+  assert.equal(calls, 0);
+});
+
+test('basics requests fall back from invalid definitions and report quota errors', async () => {
+  let calls = 0;
+  await withApi({ hasApiKey: () => true, generate: (async () => ({ text: JSON.stringify(++calls === 1 ? { term: 'Incomplete' } : candidate().basics) })) as any }, async url => {
+    const response = await fetch(`${url}/api/infographic/basics`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ currentData: candidate() }) });
+    assert.equal(response.status, 200); assert.equal((await response.json()).term, 'Mortgage');
+  });
+  assert.equal(calls, 2);
+  await withApi({ hasApiKey: () => true, generate: (async () => { throw { status: 429 }; }) as any }, async url => {
+    const response = await fetch(`${url}/api/infographic/basics`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ currentData: candidate() }) });
+    assert.equal(response.status, 429); assert.equal((await response.json()).code, 'PROVIDER_QUOTA');
+  });
 });
 
 test('API rejects all incomplete candidates rather than displaying a success-shaped fallback', async () => {

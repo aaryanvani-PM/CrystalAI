@@ -48,7 +48,26 @@ const slider = z.object({
   }
 });
 
+export const conceptBasicsSchema = z.object({
+  term: z.string().trim().min(1).max(TEXT_BUDGET.basicTerm),
+  meaning: z.string().trim().min(1).max(TEXT_BUDGET.basicMeaning),
+  terms: z.array(z.object({
+    term: z.string().trim().min(1).max(TEXT_BUDGET.basicTerm),
+    meaning: z.string().trim().min(1).max(TEXT_BUDGET.basicMeaning),
+  })).max(4),
+  miniExample: z.object({
+    before: z.string().trim().min(1).max(TEXT_BUDGET.basicExample),
+    change: z.string().trim().min(1).max(TEXT_BUDGET.basicExample),
+    after: z.string().trim().min(1).max(TEXT_BUDGET.basicExample),
+  }),
+  distinction: z.string().trim().min(1).max(TEXT_BUDGET.basicMeaning).optional(),
+}).superRefine((basics, ctx) => {
+  const terms = [basics.term, ...basics.terms.map(item => item.term)].map(term => term.toLowerCase());
+  if (new Set(terms).size !== terms.length) ctx.addIssue({ code: 'custom', path: ['terms'], message: 'Define each term only once.' });
+});
+
 const cardObjectSchema = z.object({
+  basics: conceptBasicsSchema.optional(),
   id: text, title: text, subtitle: z.string(),
   cardType: z.enum(['flow', 'stepper-pipeline', 'scenario-area', 'dynamic-slider-schedule']),
   flowConfig: flow.optional(), pipelineConfig: pipeline.optional(), sliderConfig: slider.optional(),
