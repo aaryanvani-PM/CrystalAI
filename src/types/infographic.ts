@@ -363,6 +363,7 @@ export interface StatesModel {
 }
 export interface InteractiveExploration {
   title: string; question: string; assumptions: string[];
+  example?: { title: string; context: string };
   model: RepresentationVisual | CompoundInterestModel | DecayModel | ProportionalModel | ScenarioModel | RatioModel | EventsModel | StatesModel;
 }
 /** A scene is a complete visual, without nesting another lesson. */

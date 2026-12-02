@@ -3,8 +3,8 @@ import { User, Banknote, FileText, Building2, Sun, Leaf, Droplets, Zap, CircleDo
 import type { StatesModel } from '../../types/infographic';
 const icons = { person: User, money: Banknote, document: FileText, building: Building2, sun: Sun, leaf: Leaf, water: Droplets, energy: Zap, particle: CircleDot, server: Server, shield: Shield, clock: Clock, box: Box, heart: Heart, globe: Globe, phone: Smartphone, smartphone: Smartphone, router: Router, radio: Radio, wave: Waves, waves: Waves, antenna: RadioTower, computer: Monitor, chip: Cpu, cloud: Cloud, brain: Brain, beaker: FlaskConical, molecule: Atom, atom: Atom, air: Wind, card: CreditCard, battery: Battery, car: Car, factory: Factory, balance: Scale, book: BookOpen };
 const colors = { active: '#6ee7b7', inactive: '#71717a', blocked: '#fbbf24', changed: '#7dd3fc' };
-export function StatesExploration({ model }: { model: StatesModel }) {
-  const [index, setIndex] = useState(0), [inspected, setInspected] = useState<string | null>(null);
+export function StatesExploration({ model, initialIndex = 0, hideControls = false, onInteract }: { model: StatesModel; initialIndex?: number; hideControls?: boolean; onInteract?: () => void }) {
+  const [index, setIndex] = useState(initialIndex), [inspected, setInspected] = useState<string | null>(null);
   const [narrow, setNarrow] = useState(false);
   useEffect(() => {
     const query = window.matchMedia('(max-width: 639px)');
@@ -18,7 +18,7 @@ export function StatesExploration({ model }: { model: StatesModel }) {
   const positions = model.objects.map((_, i) => ({ x: (i % columns + 0.5) * 220, y: Math.floor(i / columns) * 190 + 85 }));
   const detail = state.objects.find(o => o.id === inspected);
   return <div className="space-y-4">
-    <div role="group" aria-label={model.controlLabel} className="flex flex-wrap gap-2">{model.states.map((s, i) => <button key={s.id} type="button" onClick={() => setIndex(i)} aria-pressed={i === index} className={`px-3 py-2 rounded-xl border text-sm ${i === index ? 'border-emerald-400 bg-emerald-500/15 text-emerald-200' : 'border-zinc-700 text-zinc-400'}`}>{model.mode === 'sequence' ? `${i + 1}. ` : ''}{s.label.replace(/^\d+[.)]\s*/, '')}</button>)}</div>
+    {!hideControls && <div role="group" aria-label={model.controlLabel} className="flex flex-wrap gap-2">{model.states.map((s, i) => <button key={s.id} type="button" onClick={() => { onInteract?.(); setIndex(i); }} aria-pressed={i === index} className={`px-3 py-2 rounded-xl border text-sm ${i === index ? 'border-emerald-400 bg-emerald-500/15 text-emerald-200' : 'border-zinc-700 text-zinc-400'}`}>{model.mode === 'sequence' ? `${i + 1}. ` : ''}{s.label.replace(/^\d+[.)]\s*/, '')}</button>)}</div>}
     <svg viewBox={`0 0 ${width} ${height}`} role="group" aria-label={`${state.label}: ${state.caption}`} className="w-full max-w-3xl mx-auto block rounded-2xl border border-zinc-800 bg-zinc-950/40">
       <defs><marker id={marker} markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8" fill="#6ee7b7" /></marker></defs>
       {state.connections.map((e, i) => {
@@ -38,9 +38,9 @@ export function StatesExploration({ model }: { model: StatesModel }) {
         </g>;
       })}
     </svg>
-    {model.mode === 'sequence' && <label className="block text-sm text-zinc-300">{model.controlLabel}<input aria-label={model.controlLabel} type="range" min="0" max={model.states.length - 1} value={index} onChange={e => setIndex(+e.target.value)} className="block mt-2 w-full accent-emerald-400" /></label>}
+    {!hideControls && model.mode === 'sequence' && <label className="block text-sm text-zinc-300">{model.controlLabel}<input aria-label={model.controlLabel} type="range" min="0" max={model.states.length - 1} value={index} onChange={e => { onInteract?.(); setIndex(+e.target.value); }} className="block mt-2 w-full accent-emerald-400" /></label>}
     <p aria-live="polite" className="text-sm text-emerald-100 border-l-2 border-emerald-400 pl-3">{state.caption}</p>
     {detail && <p role="status" className="text-xs text-sky-200">{model.objects.find(o => o.id === detail.id)?.label}: {detail.note || detail.status}</p>}
-    <div className="flex flex-wrap justify-between gap-3 text-xs text-zinc-500"><span>Schematic objects and states · symbol counts are illustrative, not measurements.</span><button type="button" onClick={() => { setIndex(0); setInspected(null); }} className="flex gap-1 items-center"><RotateCcw className="w-3 h-3" />Reset scene</button></div>
+    <div className="flex flex-wrap justify-between gap-3 text-xs text-zinc-500"><span>Schematic objects and states · symbol counts are illustrative, not measurements.</span><button type="button" onClick={() => { onInteract?.(); setIndex(0); setInspected(null); }} className="flex gap-1 items-center"><RotateCcw className="w-3 h-3" />Reset scene</button></div>
   </div>;
 }

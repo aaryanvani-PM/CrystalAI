@@ -19,7 +19,6 @@ import {
 
 interface Props {
   data: MinimalInfographicData;
-  exportActive?: boolean;
   saveStatus?: 'saving' | 'saved' | 'error';
   onUndo?: () => void;
   domainInfo?: { emoji: string; category: string };
@@ -34,7 +33,6 @@ interface Props {
 export const InfographicCanvas: React.FC<Props> = ({
   data,
   saveStatus = 'saving',
-  exportActive = true,
   onUndo,
   domainInfo,
   onOpenEditor,
@@ -84,7 +82,7 @@ export const InfographicCanvas: React.FC<Props> = ({
 
   const renderCardContent = () => (
     <div
-      id={exportActive ? "infographic-export-card" : undefined}
+      id="infographic-export-card"
       className="w-full min-w-0 max-w-full rounded-2xl sm:rounded-3xl bg-[#111113] border border-zinc-800/90 p-4 sm:p-6 lg:p-8 shadow-2xl flex flex-col gap-4 sm:gap-5 text-white font-sans relative"
     >
       {/* Title, Subtitle & In-Card Contextual Action Toolbar */}

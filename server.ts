@@ -5,10 +5,9 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, ThinkingLevel, Type, type Schema } from '@google/genai';
-import { TEXT_BUDGET, type MinimalInfographicData, type ReaderLevel } from './src/types/infographic.ts';
-import { createLesson, cacheScene } from './src/utils/lesson.ts';
+import { TEXT_BUDGET, type MinimalInfographicData } from './src/types/infographic.ts';
 import { buildScenePrompt } from './src/utils/scenePrompt.ts';
-import { conceptBasicsSchema, lessonPlanSchema, parseInfographic, validateGeneratedInfographic } from './src/utils/infographicValidation.ts';
+import { conceptBasicsSchema, parseInfographic, validateGeneratedInfographic } from './src/utils/infographicValidation.ts';
 import { buildBasicsPrompt } from './src/utils/basicsPrompt.ts';
 import { canIllustrateRepresentation } from './src/utils/representation.ts';
 import { generationFailure, InvalidGenerationError } from './src/utils/generationErrors.ts';
@@ -160,16 +159,6 @@ const INFOGRAPHIC_RESPONSE_SCHEMA: Schema = {
   properties: {
     basics: CONCEPT_BASICS_SCHEMA,
     exploration: EXPLORATION_RESPONSE_SCHEMA,
-    lessonPlan: {
-      type: Type.OBJECT,
-      description: 'Three distinct questions for deeper connected views, each <=240 chars. Choose a specific mechanism, one concrete worked case, and a relevant exception.',
-      properties: {
-        mechanismQuestion: { type: Type.STRING },
-        exampleQuestion: { type: Type.STRING },
-        exceptionsQuestion: { type: Type.STRING },
-      },
-      required: ['mechanismQuestion', 'exampleQuestion', 'exceptionsQuestion'],
-    },
     explanation: {
       type: Type.OBJECT,
       properties: {
@@ -496,7 +485,7 @@ const INFOGRAPHIC_RESPONSE_SCHEMA: Schema = {
     },
     insightHighlight: INSIGHT_HIGHLIGHT_SCHEMA,
   },
-  required: ['title', 'subtitle', 'cardType', 'explanation', 'lessonPlan', 'basics', 'exploration'],
+  required: ['title', 'subtitle', 'cardType', 'explanation', 'basics', 'exploration'],
 };
 
 const SCENE_RESPONSE_SCHEMA: Schema = {
@@ -508,27 +497,17 @@ const SCENE_RESPONSE_SCHEMA: Schema = {
   required: ['title', 'subtitle', 'cardType', 'explanation', 'exploration'],
 };
 
-// Four coordinated visuals in one provider response; no deferred generation on navigation.
-const BUNDLE_VIEW_SCHEMA: Schema = {
+// One coherent example carries the idea and mechanism on the same visual.
+const EXPLANATION_RESPONSE_SCHEMA: Schema = {
   type: Type.OBJECT,
   properties: {
-    ...Object.fromEntries(Object.entries(SCENE_RESPONSE_SCHEMA.properties!).filter(([key]) => ['title', 'subtitle', 'explanation', 'exploration'].includes(key))),
+    ...Object.fromEntries(Object.entries(SCENE_RESPONSE_SCHEMA.properties!).filter(([key]) => ['title', 'subtitle', 'explanation', 'exploration', 'basics'].includes(key))),
     cardType: { type: Type.STRING, enum: ['interactive'] },
   },
-  required: ['title', 'subtitle', 'cardType', 'explanation', 'exploration'],
-};
-const LESSON_RESPONSE_SCHEMA: Schema = {
-  type: Type.OBJECT,
-  properties: {
-    ...BUNDLE_VIEW_SCHEMA.properties,
-    basics: CONCEPT_BASICS_SCHEMA,
-    lessonPlan: INFOGRAPHIC_RESPONSE_SCHEMA.properties!.lessonPlan,
-    views: { type: Type.OBJECT, properties: { mechanism: BUNDLE_VIEW_SCHEMA, example: BUNDLE_VIEW_SCHEMA, exceptions: BUNDLE_VIEW_SCHEMA }, required: ['mechanism', 'example', 'exceptions'] },
-  },
-  required: [...BUNDLE_VIEW_SCHEMA.required!, 'basics', 'lessonPlan', 'views'],
+  required: ['title', 'subtitle', 'cardType', 'basics', 'explanation', 'exploration'],
 };
 
-// Repeating eight model unions in four sections exceeds provider grammar limits.
+// A compact transport avoids provider grammar limits for the visual model union.
 // Keep the outer contract structured and carry model parameters as JSON data.
 // Decode and check strict discriminated schemas before accepting ANY section.
 function lessonProviderSchema(value: any, key = ''): any {
@@ -597,10 +576,6 @@ function collectBudgetViolations(data: any): BudgetViolation[] {
   };
 
   if (!data || typeof data !== 'object') return violations;
-
-  for (const id of ['mechanism', 'example', 'exceptions']) {
-    if (data.views?.[id]) for (const violation of collectBudgetViolations(data.views[id])) violations.push({ ...violation, path: `views.${id}.${violation.path}` });
-  }
 
   check('title', data.title, TEXT_BUDGET.title, 'title');
   check('subtitle', data.subtitle, TEXT_BUDGET.subtitle, 'subtitle');
@@ -891,8 +866,7 @@ app.post('/api/infographic/generate', async (req: Request, res: Response): Promi
     res.status(400).json({ code: 'INVALID_SCENE', error: 'Open a valid lesson view before refining it.' });
     return;
   }
-  const audience: ReaderLevel = 'beginner'; // One accessible beginner-to-basic explanation for everyone.
-  const responseSchema = sceneId ? SCENE_RESPONSE_SCHEMA : LESSON_RESPONSE_SCHEMA;
+  const responseSchema = sceneId ? SCENE_RESPONSE_SCHEMA : EXPLANATION_RESPONSE_SCHEMA;
   if (!(options.hasApiKey?.() ?? Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY'))) {
     res.status(503).json({ code: 'MISSING_API_KEY', error: 'AI generation is not configured yet. The app owner needs to add a Gemini API key. You can still explore and edit the examples.' });
     return;
@@ -905,7 +879,7 @@ app.post('/api/infographic/generate', async (req: Request, res: Response): Promi
 4. Do not infer unsupported downstream outcomes. A measured ratio is not a scoring algorithm; a hypothetical timeline is not a guaranteed result. No invented scores, scientific quantities, citations, or medical predictions.
 5. Plain everyday language, one idea per caption. Prefer familiar labels on the picture (for example, light-capture area); put specialist names and their definitions in optional explanation. Do not assume the reader knows technical acronyms; no filler such as "optimizes", "leverages", or "plays a key role". No ellipses. Title<=60 chars, subtitle<=90; keep takeaway<=140. Return extra detail only where the reader can choose to expand it.`;
 
-  const depthAndFocusRules = `The primary teaching surface is a manipulable visual, never a text-first workflow. Use cardType interactive. All four sections must each contain an appropriate exploration. The same universal visual selection rules apply to any subject.`;
+  const depthAndFocusRules = `The primary teaching surface is a manipulable visual, never a text-first workflow. Use cardType interactive. Combine the idea, its mechanism, and one concrete example in ONE exploration, using the same actors and controls. The same universal visual selection rules apply to any subject.`;
 
   const teachingRules = `EXPLANATION PLAN:
 - Reader: new to the topic, with everyday basic knowledge. Use the same accessible level for everyone. First choose the visual relationship and interaction, then concise captions and optional deeper context.
@@ -913,8 +887,10 @@ ${EXPLORATION_INSTRUCTIONS}
 - Keep basics.meaning to one short sentence, ideally <=140 characters. Keep miniExample frames <=90 characters. Put the interactive visual in exploration; omit redundant basics.visual. Keep illustrative examples consistent with the exploration's starting parameters.
 - Before the process, return basics: define the CORE unfamiliar concept for someone with zero topic knowledge, plus 0–4 prerequisite terms used in the definition or visual. Never define a term using itself or other unexplained jargon. Provide one tiny, consistent before/change/after miniExample with each frame <=180 chars; these frames are illustrative, never measured data. Core term <=48, meaning <=240; supporting terms use the same limits.
 - For policy or bill questions, distinguish the general concept from a specific proposed law. If no bill text, jurisdiction, date, or reliable source is supplied, state that scope limit in basics.distinction and explanation.assumptions; do not invent the bill's provisions, status, seat counts, or schedule. Explain general concepts only. For other topics, use distinction only when it prevents a real misconception.
-- For a complete lesson, return ALL FOUR sections in this single response: overview at the root, and views:{mechanism,example,exceptions}. Also return lessonPlan with their three specific questions. Each view is a complete interactive card (title,subtitle,cardType:interactive,exploration,explanation), without a nested lesson or lessonPlan. Coordinate the same named actors and assumptions. Overview=one main visual relationship; mechanism=show what changes inside; example=one specific illustrative case the reader can manipulate; exceptions=change a condition to expose limits. Choose the BEST visual for each question, including different models where appropriate; never repeat the same scene with four paraphrased titles. No view may be missing or deferred until a click.
-- Add a short worked example when it clarifies the mechanism; explicitly label hypothetical values as illustrative.
+- Return ONE coherent visual explanation. Do not output lessonPlan, views, a separate mechanism card, or an exceptions section. One concrete example must demonstrate both what the concept means and how it works in the SAME interactive visual. Do not make a second copy with renamed labels or different numbers.
+- Set exploration.example={title,context}: a short title (<=48 chars) and one specific illustrative setup (<=160 chars), consistent with the model's exact initial values, units, named objects and assumptions. The app walks through this example by changing the SAME visual's controls; do not generate example slides, extra diagrams, scripted actions, or duplicate models. For states, its 2–5 meaningful states are the example's changes. For numeric models, choose sensible illustrative starting values that make the main relationship visible.
+- For representation models, start with unequal populations (for example 10000 and 50000) so the SAME map can show the imbalance, moving the boundary, and equal representation. Preserve the same total population and seats. Do not generate several district maps to repeat these ideas.
+- Include only caveats that genuinely matter in assumptions or basics.distinction. Never manufacture an exception to fill a section. Do not call a predictable small parameter change a new concept.
 - Numeric integrity: never invent measured statistics, latency, capacity, biological quantities, or citations. Omit unnecessary metrics. All generated quantitative examples are illustrative and unverified, even when based on user input.
 - Never present generic chart patterns as causal evidence or proof of an optimum.
 - Measured comparisons require supplied data; supported arithmetic may use explicitly illustrative inputs. If no numeric model fits, use schematic states with concrete objects and changing connections. Never use text-only scenarios or invent a scoring function. Never generate dynamic-slider-schedule.
@@ -948,7 +924,7 @@ User Prompt:
 
 ${depthAndFocusRules}
 
-Choose the most faithful model from the visual contract for EACH of the four sections. Return root overview plus views.mechanism, views.example, and views.exceptions. The overview introduces the relationship, mechanism reveals it inside, example gives one concrete case, exceptions changes an assumption. Coordinate them in this single response.
+Choose ONE primary visual model that can teach the whole causal relationship through a concrete example. Its existing controls and changing marks carry the explanation, mechanism, and worked example together. There is no section quota. Add concise definitions and optional assumptions, not duplicate teaching cards.
 
 Color discipline: Use saturated colors (#34d399, #f87171, #38bdf8, #facc15, #a78bfa) strictly for visual series and accents. Match the user's exact words and domain, explaining any jargon in-line the first time it appears.
 
@@ -956,12 +932,12 @@ Return pure JSON keeping all existing schema fields.`;
   }
 
   userPrompt = `${teachingRules}\n\n${userPrompt}`;
-  if (!sceneId) userPrompt += '\nTRANSPORT FORMAT: In EVERY exploration, encode model as {kind,parameters}. parameters is a JSON STRING containing ALL the selected model fields described above EXCEPT kind. For example, model:{"kind":"ratio","parameters":"{\\"part\\":30,\\"whole\\":100,\\"maxWhole\\":200,\\"partLabel\\":\\"Used\\",\\"wholeLabel\\":\\"Capacity\\",\\"remainderLabel\\":\\"Free\\",\\"unit\\":\\"units\\"}"}. For states, parameters MUST contain mode,controlLabel,objects,states with all required nested fields. Do not output only kind. All four exploration models use this transport format. Each explanation requires learningGoal,takeaway,assumptions.';
+  if (!sceneId) userPrompt += '\nTRANSPORT FORMAT: In EVERY exploration, encode model as {kind,parameters}. parameters is a JSON STRING containing ALL the selected model fields described above EXCEPT kind. For example, model:{"kind":"ratio","parameters":"{\\"part\\":30,\\"whole\\":100,\\"maxWhole\\":200,\\"partLabel\\":\\"Used\\",\\"wholeLabel\\":\\"Capacity\\",\\"remainderLabel\\":\\"Free\\",\\"unit\\":\\"units\\"}"}. For states, parameters MUST contain mode,controlLabel,objects,states with all required nested fields. Do not output only kind. The single exploration model uses this transport format. Each explanation requires learningGoal,takeaway,assumptions.';
   if (sceneId) userPrompt += '\nSCENE OVERRIDE: This request is for one deeper view, not an overview. Do not return lessonPlan. Follow the specific view task above.';
 
-  const systemInstruction = `You are an interactive visual teacher. For every topic, design a visual relationship before writing short captions. Generate all four coordinated visual sections together. Never substitute text cards for a picture. Default to an experiment without a standalone workflow. Combine precise, concrete text with clear visuals across three layers: (1) glanceable title, takeaway, stats, and short node/arrow labels; (2) 1-2 plain-language sentences per step; (3) deeper "why", "what can go wrong", and chart point callouts. Name actual actors, mechanisms, and causes—never use vague filler like "optimizes", "leverages", "represents a baseline", or "plays a key role". Explain jargon in-line on first use, one idea per sentence, attached to a specific visual element. Decompose complex mechanisms into clear relationships and reach a clear user-visible outcome. Do not pad simple explanations. Output pure JSON matching the schema.`;
+  const systemInstruction = `You are an interactive visual teacher. For every topic, design a visual relationship before writing short captions. Teach the idea and mechanism through one concrete example on a single interactive visual. Never repeat the same visual in several teaching sections. Never substitute text cards for a picture. Default to an experiment without a standalone workflow. Combine precise, concrete text with clear visuals across three layers: (1) glanceable title, takeaway, stats, and short node/arrow labels; (2) 1-2 plain-language sentences per step; (3) deeper "why", "what can go wrong", and chart point callouts. Name actual actors, mechanisms, and causes—never use vague filler like "optimizes", "leverages", "represents a baseline", or "plays a key role". Explain jargon in-line on first use, one idea per sentence, attached to a specific visual element. Decompose complex mechanisms into clear relationships and reach a clear user-visible outcome. Do not pad simple explanations. Output pure JSON matching the schema.`;
 
-  const deadline = Date.now() + (sceneId ? 50000 : 80000);
+  const deadline = Date.now() + 50000;
   const prepareResult = async (raw: string, model: string) => {
     let parsed;
     try { parsed = safeExtractJson(raw); }
@@ -987,17 +963,9 @@ Return pure JSON keeping all existing schema fields.`;
       if (result.basics && canIllustrateRepresentation(result.basics.term, result.basics.meaning) && !result.basics.visual && result.exploration?.model.kind !== 'representation') throw new Error('Missing population visual.');
       if (result.cardType === 'dynamic-slider-schedule') throw new Error('Generated simulations require a supported model.');
       if (!sceneId) {
-        let complete = { ...result, lesson: createLesson(result, audience, lessonPlanSchema.parse(parsed.lessonPlan)) };
-        for (const id of ['mechanism', 'example', 'exceptions'] as const) {
-          const rawView = parsed.views?.[id];
-          if (!rawView || rawView.lesson || rawView.views) throw new Error('Missing or nested lesson section.');
-          const view = validateGeneratedInfographic({ ...rawView, exploration: decodeProviderExploration(rawView.exploration), id: `${result.id}:${id}`, originalPrompt: result.originalPrompt, createdAt: Date.now(), updatedAt: Date.now(), generationInfo: result.generationInfo });
-          if (!view.exploration || !view.explanation || view.exploration.model.kind === 'scenarios') throw new Error('Each section needs a visual experiment.');
-          validateGeneratedVisual(view.exploration, result.originalPrompt || result.title);
-          validateExplorationTopic(view.exploration, view.title);
-          complete = cacheScene(complete, id, view) as typeof complete;
-        }
-        return parseInfographic(complete);
+        if (parsed.views || parsed.lessonPlan) throw new Error('Generate one explanation, not multiple sections.');
+        if (result.cardType !== 'interactive') throw new Error('The primary explanation must be interactive.');
+        if (!result.exploration.example) throw new Error('A concrete integrated example is required.');
       }
       return result;
     } catch (error) {
@@ -1014,7 +982,7 @@ Return pure JSON keeping all existing schema fields.`;
     if (Date.now() >= deadline) { lastError = { name: 'TimeoutError' }; break; }
     const model = MODELS_TO_TRY[idx];
     const retriesForModel = 0;
-    const timeoutForModel = Math.max(1, Math.min(sceneId ? 20000 : 35000, deadline - Date.now()));
+    const timeoutForModel = Math.max(1, Math.min(20000, deadline - Date.now()));
     try {
       const response = await generate(
         model,
@@ -1046,7 +1014,7 @@ Return pure JSON keeping all existing schema fields.`;
               ...(sceneId ? { responseSchema: stripSchemaConstraints(responseSchema) } : { responseJsonSchema: lessonProviderSchema(responseSchema) }),
             },
             retriesForModel,
-            Math.max(1, Math.min(sceneId ? 20000 : 35000, deadline - Date.now()))
+            Math.max(1, Math.min(20000, deadline - Date.now()))
           );
           parsedJson = await prepareResult(fallbackResponse.text || '', model);
           if (parsedJson) {

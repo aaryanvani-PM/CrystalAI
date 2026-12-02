@@ -7,6 +7,7 @@ const kind = (value: string): Schema => ({ type: Type.STRING, enum: [value] });
 export const EXPLORATION_RESPONSE_SCHEMA: Schema = object({
   title: string('Specific experiment title <=72 chars'), question: string('What changing the input lets the reader understand; <=180 chars'),
   assumptions: { type: Type.ARRAY, minItems: '1', maxItems: '4', items: string('Model-specific assumption <=180 chars') },
+  example: object({ title: string('One concrete illustrative case, <=48 chars'), context: string('One short setup using the same actors and starting values as model, <=160 chars. Never a separate visual.') }),
   model: { anyOf: [
     object({ kind: kind('ratio'), part: number('0..whole'), whole: number('1..maxWhole'), maxWhole: number('whole..10000000'), partLabel: string('Short label for the part <=48 chars'), wholeLabel: string('Short label for the total <=48 chars'), remainderLabel: string('Short label for unused/remainder <=48 chars'), unit: string('<=20 chars') }),
     object({ kind: kind('events'), itemLabel: string('Timeline title <=48 chars'), positiveLabel: string('Positive status <=24 chars'), negativeLabel: string('Other status <=24 chars'), events: { type: Type.ARRAY, minItems: '4', maxItems: '36', items: object({ label: string('Short period or item label <=16 chars'), positive: { type: Type.BOOLEAN } }) } }),

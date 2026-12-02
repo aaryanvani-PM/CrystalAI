@@ -6,9 +6,6 @@ import { parseExploration } from '../src/utils/explorationValidation.ts';
 import { RatioExploration, EventsExploration } from '../src/components/explorations/VisualModels.tsx';
 import { StatesExploration } from '../src/components/explorations/StatesExploration.tsx';
 import { EXPLORATION_INSTRUCTIONS, validateGeneratedVisual } from '../src/utils/exploration.ts';
-import { LessonNavigator } from '../src/components/LessonNavigator.tsx';
-import { withLesson } from '../src/utils/lesson.ts';
-import { SAMPLE_INFOGRAPHICS } from '../src/data/sampleInfographics.ts';
 import type { EventsModel, RatioModel, StatesModel } from '../src/types/infographic.ts';
 
 const wrap = (model: unknown) => ({ title: 'Test a visible relationship', question: 'What changes?', assumptions: ['An illustrative example.'], model });
@@ -48,13 +45,6 @@ test('schematic states require stable objects, valid links and a visible change'
   assert.match(html, /supplies energy/); assert.match(html, /role="button" tabindex="0"/);
   const unfamiliar = structuredClone(scene); unfamiliar.objects[0].icon = '__proto__';
   assert.doesNotThrow(() => renderToStaticMarkup(React.createElement(StatesExploration, { model: unfamiliar })));
-});
-
-test('all sections use scroll navigation rather than a single hidden tab panel', () => {
-  const data = withLesson(SAMPLE_INFOGRAPHICS[0]);
-  const html = renderToStaticMarkup(React.createElement(LessonNavigator, { data, selectedId: 'example', loading: null, disabled: false, onSelect: () => {} }));
-  for (const id of ['overview', 'mechanism', 'example', 'exceptions']) assert.match(html, new RegExp(`aria-controls="lesson-section-${id}"`));
-  assert.match(html, /aria-current="step"/); assert.ok(!html.includes('tablist')); assert.ok(!html.includes('generated on first open'));
 });
 
 test('the general design contract requires marks and state changes across subjects', () => {

@@ -43,6 +43,7 @@ const states = z.object({
 });
 export const explorationSchema = z.object({
   title: z.string().trim().min(1).max(72), question: sentence, assumptions: z.array(sentence).min(1).max(4),
+  example: z.object({ title: short.max(60), context: sentence.max(160) }).optional(),
   model: z.discriminatedUnion('kind', [compound, decay, proportional, scenarios, representationVisualSchema, ratio, events, states]),
 });
 export function parseExploration(value: unknown): InteractiveExploration { return explorationSchema.parse(value) as InteractiveExploration; }
