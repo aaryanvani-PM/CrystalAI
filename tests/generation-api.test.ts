@@ -14,8 +14,13 @@ const candidate = () => {
   data.flowConfig!.steps!.forEach(s => { s.shortName = s.shortName.slice(0, 14); });
   data.explanation = { learningGoal: 'Understand the sequence', takeaway: 'Each step prepares the next.', assumptions: ['A simplified example.'] };
   data.basics = { term: 'Mortgage', meaning: 'A loan to buy a home, with the home used as security.', terms: [{ term: 'Interest', meaning: 'The charge for borrowing money.' }], miniExample: { before: 'An imagined buyer cannot pay the whole price.', change: 'A lender provides a loan secured by the home.', after: 'The buyer owns the home and repays the loan over time.' } };
-  data.exploration = { title: 'See how missing documents change approval', question: 'What changes when the application is incomplete?', assumptions: ['A simplified qualitative example.'], model: { kind: 'scenarios', choiceLabel: 'Application documents', options: [{ id: 'complete', label: 'Complete', condition: 'All requested documents are provided.', mechanism: 'The lender can evaluate the application.', outcome: 'The review can proceed.', signal: 'steady' }, { id: 'missing', label: 'Missing', condition: 'Income documents are missing.', mechanism: 'The lender needs information before continuing.', outcome: 'The review pauses.', signal: 'blocked' }] } };
-  return { ...data, lessonPlan: { mechanismQuestion: 'How do the checks determine approval?', exampleQuestion: 'Follow one illustrative application through closing.', exceptionsQuestion: 'What changes when documents are incomplete?' } };
+  data.exploration = { title: 'See missing documents stop review', question: 'What changes when the application is incomplete?', assumptions: ['A schematic example, not an approval prediction.'], model: { kind: 'states', mode: 'comparison', controlLabel: 'Application documents', objects: [{ id: 'docs', label: 'Documents', icon: 'document' }, { id: 'lender', label: 'Lender review', icon: 'building' }], states: [
+    { id: 'complete', label: 'Complete', caption: 'The lender can begin review.', objects: [{ id: 'docs', status: 'active', count: 1, note: 'Provided' }, { id: 'lender', status: 'active', count: 1, note: 'Review proceeds' }], connections: [{ from: 'docs', to: 'lender', label: 'supports review', active: true }] },
+    { id: 'missing', label: 'Missing', caption: 'Review waits for the missing documents.', objects: [{ id: 'docs', status: 'inactive', count: 0, note: 'Missing' }, { id: 'lender', status: 'blocked', count: 1, note: 'Waiting' }], connections: [{ from: 'docs', to: 'lender', label: 'supports review', active: false }] },
+  ] } };
+  const child = (title: string) => ({ ...structuredClone(data), title });
+  const views = { mechanism: child('Inside application review'), example: child('An illustrative application'), exceptions: child('When documents are missing') };
+  return { ...data, views, lessonPlan: { mechanismQuestion: 'How do the checks determine approval?', exampleQuestion: 'Follow one illustrative application through closing.', exceptionsQuestion: 'What changes when documents are incomplete?' } };
 };
 async function withApi(options: Parameters<typeof createApp>[0], check: (url: string) => Promise<void>) {
   const storageDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'crystal-api-test-'));
@@ -50,6 +55,7 @@ test('API fails over from malformed output, validates a complete card, and attac
     assert.equal(body.generationInfo.numbers, 'illustrative'); assert.equal(body.originalPrompt, 'Explain a process');
     assert.deepEqual(body.lesson.scenes.map((scene: { id: string }) => scene.id), ['overview', 'mechanism', 'example', 'exceptions']);
     assert.equal(body.lesson.scenes[1].question, candidate().lessonPlan.mechanismQuestion);
+    assert.ok(body.lesson.scenes.slice(1).every((scene: { content?: unknown }) => scene.content));
     assert.ok(body.explanation.takeaway); assert.ok(body.id.startsWith('infographic-'));
     assert.equal(body.basics.term, 'Mortgage');
   });
@@ -127,6 +133,45 @@ test('new visual lessons must include an interactive experiment', async () => {
   await withApi({ hasApiKey: () => true, generate: (async () => ({ text: JSON.stringify(data) })) as any }, async url => {
     assert.equal((await post(url, { prompt: 'Explain a concept' })).status, 502);
   });
+});
+
+test('complete generation requires all four visuals in one response and fixes the audience', async () => {
+  let calls = 0;
+  await withApi({ hasApiKey: () => true, generate: (async (_model: string, contents: string, config: any) => {
+    calls++;
+    const schema = config.responseJsonSchema || config.responseSchema;
+    assert.ok(schema.required.includes('views'));
+    assert.deepEqual(schema.properties.views.required, ['mechanism', 'example', 'exceptions']);
+    assert.match(contents, /ALL FOUR sections in this single response/);
+    assert.ok(!contents.includes('Reader level: advanced'));
+    const data = candidate();
+    for (const view of [data, ...Object.values(data.views)]) {
+      const { kind, ...parameters } = view.exploration!.model;
+      (view.exploration as any).model = { kind, parameters: JSON.stringify(parameters) };
+    }
+    return { text: JSON.stringify(data) };
+  }) as any }, async url => {
+    const response = await post(url, { prompt: 'Explain how a mortgage works', audience: 'advanced' });
+    assert.equal(response.status, 200);
+    const data = await response.json();
+    assert.equal(data.lesson.audience, 'beginner');
+    assert.ok(data.lesson.scenes.slice(1).every((s: any) => s.content.exploration));
+    assert.ok(data.lesson.scenes.slice(1).every((s: any) => s.content.exploration.model.states.length === 2 && !s.content.exploration.model.parameters));
+    assert.equal(new Set([data.id, ...data.lesson.scenes.slice(1).map((s: any) => s.content.id)]).size, 4);
+  });
+  assert.equal(calls, 1);
+});
+
+test('partial bundles and prose-only fallback models never appear as successful lessons', async () => {
+  for (const invalidate of [
+    (data: any) => { delete data.views.exceptions; },
+    (data: any) => { data.views.mechanism.exploration.model = { kind: 'scenarios', choiceLabel: 'Condition', options: [{ id: 'a', label: 'A', condition: 'A', mechanism: 'A', outcome: 'A', signal: 'steady' }, { id: 'b', label: 'B', condition: 'B', mechanism: 'B', outcome: 'B', signal: 'change' }] }; },
+  ]) {
+    const data = candidate(); invalidate(data);
+    await withApi({ hasApiKey: () => true, generate: (async () => ({ text: JSON.stringify(data) })) as any }, async url => {
+      assert.equal((await post(url, { prompt: 'Show a visual explanation' })).status, 502);
+    });
+  }
 });
 
 test('a saved electoral-boundary introduction upgrades to visual data without regenerating its diagram', async () => {
@@ -244,7 +289,7 @@ test('invalid scene requests do not call the provider', async () => {
   assert.equal(calls, 0);
 });
 
-test('view refinement preserves its identity; overview refinement invalidates cached deeper views', async () => {
+test('view refinement preserves identity; overview refinement refreshes all deeper visuals', async () => {
   const base = withLesson(candidate());
   const root = cacheScene(base, 'mechanism', { ...candidate(), id: `${base.id}:mechanism` });
   await withApi({ hasApiKey: () => true, generate: (async () => ({ text: JSON.stringify(candidate()) })) as any }, async url => {
@@ -253,7 +298,7 @@ test('view refinement preserves its identity; overview refinement invalidates ca
     assert.equal((await response.json()).id, `${base.id}:mechanism`);
     const overview = await post(url, { currentData: root, editInstruction: 'Change the mechanism' });
     assert.equal(overview.status, 200);
-    assert.ok((await overview.json()).lesson.scenes.every((scene: { content?: unknown }) => !scene.content));
+    assert.ok((await overview.json()).lesson.scenes.slice(1).every((scene: { content?: unknown }) => scene.content));
   });
 });
 

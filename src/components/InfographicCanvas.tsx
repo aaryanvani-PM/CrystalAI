@@ -3,7 +3,6 @@ import { MinimalInfographicData } from '../types/infographic';
 import { OptionalMechanism } from './OptionalMechanism';
 import { ConceptBasics } from './ConceptBasics';
 import { ExplorationPanel } from './ExplorationPanel';
-import { SectionHeading } from './SectionHeading';
 import { getExploration, modelInsight } from '../utils/exploration';
 import {
   Sliders,
@@ -20,6 +19,7 @@ import {
 
 interface Props {
   data: MinimalInfographicData;
+  exportActive?: boolean;
   saveStatus?: 'saving' | 'saved' | 'error';
   onUndo?: () => void;
   domainInfo?: { emoji: string; category: string };
@@ -34,6 +34,7 @@ interface Props {
 export const InfographicCanvas: React.FC<Props> = ({
   data,
   saveStatus = 'saving',
+  exportActive = true,
   onUndo,
   domainInfo,
   onOpenEditor,
@@ -83,7 +84,7 @@ export const InfographicCanvas: React.FC<Props> = ({
 
   const renderCardContent = () => (
     <div
-      id="infographic-export-card"
+      id={exportActive ? "infographic-export-card" : undefined}
       className="w-full min-w-0 max-w-full rounded-2xl sm:rounded-3xl bg-[#111113] border border-zinc-800/90 p-4 sm:p-6 lg:p-8 shadow-2xl flex flex-col gap-4 sm:gap-5 text-white font-sans relative"
     >
       {/* Title, Subtitle & In-Card Contextual Action Toolbar */}
@@ -224,8 +225,9 @@ export const InfographicCanvas: React.FC<Props> = ({
         <ConceptBasics basics={data.basics} onGenerate={onExplainBasics} />
         <ExplorationPanel data={data} onGenerate={onAddExploration} />
         {data.explanation && (
-          <section aria-label="Explanation overview" className="rounded-2xl border border-amber-500/20 bg-amber-500/[0.035] p-4 sm:p-5 space-y-4">
-            <SectionHeading eyebrow="What to notice" title="The key insight" tone="amber" />
+          <details aria-label="Explanation overview" className="rounded-xl border border-zinc-800 p-3 space-y-3">
+            <summary className="cursor-pointer text-sm text-amber-200/80">Why this happens · key insight</summary>
+
             <p className="text-base leading-relaxed text-zinc-100">{modelInsight(getExploration(data)) || data.explanation.takeaway}</p>
             <details className="text-sm text-zinc-400">
                 <summary className="cursor-pointer text-amber-200/80">Learning goal, original example & assumptions</summary>
@@ -234,7 +236,7 @@ export const InfographicCanvas: React.FC<Props> = ({
                 {data.explanation.example && <p className="mt-3 leading-relaxed">{data.explanation.example}</p>}
                 {data.explanation.assumptions.length > 0 && <ul className="mt-2 list-disc pl-5 space-y-1">{data.explanation.assumptions.map((a, i) => <li key={i}>{a}</li>)}</ul>}
               </details>
-          </section>
+          </details>
         )}
       </div>
 

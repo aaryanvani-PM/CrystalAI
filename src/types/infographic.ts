@@ -342,9 +342,28 @@ export interface ScenarioModel {
   kind: 'scenarios'; choiceLabel: string;
   options: Array<{ id: string; label: string; condition: string; mechanism: string; outcome: string; signal: 'growth' | 'blocked' | 'steady' | 'decline' | 'change' }>;
 }
+/** Exact part/whole arithmetic, without predicting a downstream score. */
+export interface RatioModel {
+  kind: 'ratio'; part: number; whole: number; maxWhole: number;
+  partLabel: string; wholeLabel: string; remainderLabel: string; unit: string;
+}
+/** Clickable illustrative observations, not a model of their downstream effects. */
+export interface EventsModel {
+  kind: 'events'; itemLabel: string; positiveLabel: string; negativeLabel: string;
+  events: Array<{ label: string; positive: boolean }>;
+}
+export const SCENE_ICONS = ['person', 'money', 'document', 'building', 'sun', 'leaf', 'water', 'energy', 'particle', 'server', 'shield', 'clock', 'box', 'heart', 'globe', 'phone', 'smartphone', 'router', 'radio', 'wave', 'antenna', 'computer', 'chip', 'cloud', 'brain', 'beaker', 'molecule', 'atom', 'air', 'card', 'battery', 'car', 'factory', 'balance', 'book'] as const;
+export interface StatesModel {
+  kind: 'states'; mode: 'sequence' | 'comparison'; controlLabel: string;
+  objects: Array<{ id: string; label: string; icon: string }>;
+  states: Array<{ id: string; label: string; caption: string;
+    objects: Array<{ id: string; status: 'active' | 'inactive' | 'blocked' | 'changed'; count: number; note: string }>;
+    connections: Array<{ from: string; to: string; label: string; active: boolean }>;
+  }>;
+}
 export interface InteractiveExploration {
   title: string; question: string; assumptions: string[];
-  model: RepresentationVisual | CompoundInterestModel | DecayModel | ProportionalModel | ScenarioModel;
+  model: RepresentationVisual | CompoundInterestModel | DecayModel | ProportionalModel | ScenarioModel | RatioModel | EventsModel | StatesModel;
 }
 /** A scene is a complete visual, without nesting another lesson. */
 export type LessonSceneContent = Omit<MinimalInfographicData, 'lesson'>;

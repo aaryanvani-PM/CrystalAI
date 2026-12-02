@@ -21,8 +21,28 @@ const proportional = z.object({ kind: z.literal('proportional'), input: bounded(
 const scenarios = z.object({ kind: z.literal('scenarios'), choiceLabel: short, options: z.array(z.object({ id: short, label: short.max(32), condition: sentence, mechanism: sentence, outcome: sentence, signal: z.enum(['growth', 'blocked', 'steady', 'decline', 'change']) })).min(2).max(4) }).superRefine((model, ctx) => {
   if (new Set(model.options.map(option => option.id)).size !== model.options.length) ctx.addIssue({ code: 'custom', path: ['options'], message: 'Scenario IDs must be unique.' });
 });
+const ratio = z.object({ kind: z.literal('ratio'), part: bounded(0, 1e7), whole: bounded(1, 1e7), maxWhole: bounded(1, 1e7), partLabel: short, wholeLabel: short, remainderLabel: short, unit: short.max(20) }).superRefine((m, ctx) => {
+  if (m.part > m.whole || m.whole > m.maxWhole) ctx.addIssue({ code: 'custom', message: 'A part must fit inside its whole and control range.' });
+});
+const events = z.object({ kind: z.literal('events'), itemLabel: short, positiveLabel: short.max(24), negativeLabel: short.max(24), events: z.array(z.object({ label: short.max(16), positive: z.boolean() })).min(4).max(36) });
+const states = z.object({
+  kind: z.literal('states'), mode: z.enum(['sequence', 'comparison']), controlLabel: short,
+  objects: z.array(z.object({ id: short, label: short.max(24), icon: short.max(24) })).min(2).max(6),
+  states: z.array(z.object({ id: short, label: short.max(32), caption: sentence.max(110),
+    objects: z.array(z.object({ id: short, status: z.enum(['active', 'inactive', 'blocked', 'changed']), count: bounded(0, 1000).int(), note: z.string().max(48) })).min(2).max(6),
+    connections: z.array(z.object({ from: short, to: short, label: short.max(20), active: z.boolean() })).max(8),
+  })).min(2).max(5),
+}).superRefine((m, ctx) => {
+  const ids = new Set(m.objects.map(o => o.id));
+  if (ids.size !== m.objects.length || new Set(m.states.map(s => s.id)).size !== m.states.length) ctx.addIssue({ code: 'custom', message: 'Objects and states need unique IDs.' });
+  m.states.forEach((s, i) => {
+    if (s.objects.length !== ids.size || new Set(s.objects.map(o => o.id)).size !== ids.size || s.objects.some(o => !ids.has(o.id)) || s.connections.some(e => !ids.has(e.from) || !ids.has(e.to) || e.from === e.to)) ctx.addIssue({ code: 'custom', path: ['states', i], message: 'Each state must describe the same objects and valid connections.' });
+  });
+  const shape = (s: typeof m.states[number]) => JSON.stringify({ objects: s.objects.map(({ id, status, count }) => ({ id, status, count })).sort((a, b) => a.id.localeCompare(b.id)), connections: s.connections.map(({ from, to, active }) => ({ from, to, active })).sort((a, b) => `${a.from}:${a.to}`.localeCompare(`${b.from}:${b.to}`)) });
+  if (new Set(m.states.map(shape)).size < 2) ctx.addIssue({ code: 'custom', message: 'Changing a state must alter objects or connections, not just their text.' });
+});
 export const explorationSchema = z.object({
   title: z.string().trim().min(1).max(72), question: sentence, assumptions: z.array(sentence).min(1).max(4),
-  model: z.discriminatedUnion('kind', [compound, decay, proportional, scenarios, representationVisualSchema]),
+  model: z.discriminatedUnion('kind', [compound, decay, proportional, scenarios, representationVisualSchema, ratio, events, states]),
 });
 export function parseExploration(value: unknown): InteractiveExploration { return explorationSchema.parse(value) as InteractiveExploration; }

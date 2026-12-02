@@ -3,8 +3,8 @@ import { SCENE_LABELS } from './lesson';
 
 const VIEW_RULES: Record<Exclude<LessonSceneId, 'overview'>, string> = {
   mechanism: 'Zoom into the central mechanism. Expand the causal transformations that the overview compressed. Explain inputs, intermediate states, and the output; do not repeat the entire overview at the same level.',
-  example: 'Follow ONE concrete, explicitly illustrative case from its initial state to its outcome. Carry the same named example through every node and step. Nodes must represent changes in that case, not abstract advice. Use no invented measured statistics.',
-  exceptions: 'Show meaningful conditions under which the normal path changes. Use a branch or cause-effect flow to compare the usual outcome with alternatives. Explain why the paths differ. Distinguish a genuine failure from a normal variation; do not invent a failure where it is irrelevant.',
+  example: 'Follow ONE concrete, explicitly illustrative case from its initial state to its outcome. Carry the same named example through the visual states or quantities, not abstract advice. Use no invented measured statistics.',
+  exceptions: 'Show meaningful conditions under which the normal path changes. Use changing objects or a relevant calculated visual to compare the usual outcome with alternatives. Explain why the paths differ. Distinguish a genuine failure from a normal variation; do not invent a failure where it is irrelevant.',
 };
 
 export function buildScenePrompt(data: MinimalInfographicData, sceneId: Exclude<LessonSceneId, 'overview'>, editInstruction?: string) {
@@ -12,7 +12,7 @@ export function buildScenePrompt(data: MinimalInfographicData, sceneId: Exclude<
   if (!scene) throw new Error('Missing lesson view.');
   const { lesson: _lesson, generationInfo: _metadata, ...overview } = data;
   return `Create ONLY the ${SCENE_LABELS[sceneId]} view of this existing visual lesson.
-Reader level: ${data.lesson!.audience}.
+Reader: new to the topic, with everyday basic knowledge.
 View question: ${scene.question}
 ${VIEW_RULES[sceneId]}
 This view builds on overview node IDs: ${JSON.stringify(scene.focusNodeIds)}.

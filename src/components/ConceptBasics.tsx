@@ -28,10 +28,9 @@ export function ConceptBasics({ basics, onGenerate }: { basics?: Basics; onGener
     </section>
   ) : null;
   return (
-    <details open className="rounded-2xl border border-sky-500/25 bg-sky-500/5 p-4 group" aria-label="Concept basics">
-      <summary className="cursor-pointer marker:text-sky-400"><h3 className="inline-block align-middle ml-1"><span className="block text-[10px] sm:text-[11px] font-bold tracking-[0.18em] uppercase text-sky-300 mb-1">The idea</span><span className="block text-lg sm:text-xl font-bold text-zinc-100">What is {basics.term}?</span></h3></summary>
-      <div className="mt-3 space-y-4">
-        <p className="text-base leading-relaxed text-zinc-100">{basics.meaning}</p>
+    <section className="border-l-2 border-sky-500/40 pl-3 space-y-2" aria-label="Concept basics">
+      <p className="text-sm leading-relaxed text-zinc-300"><strong className="text-sky-200">{basics.term}: </strong>{basics.meaning}</p>
+      <div className="space-y-3">
         {error && <p role="alert" className="text-sm text-amber-200">{error}</p>}
         {(basics.terms.length > 0 || basics.distinction || basics.miniExample) && <details className="text-xs text-zinc-400"><summary className="cursor-pointer hover:text-sky-200">More context{basics.terms.length ? ` · ${basics.terms.length} key terms` : ''}</summary><div className="mt-3 space-y-3">
           {basics.terms.length > 0 && <dl className="grid sm:grid-cols-2 gap-3">{basics.terms.map(item => <div key={item.term}><dt className="font-medium text-sky-200">{item.term}</dt><dd className="mt-1 text-zinc-300 leading-relaxed">{item.meaning}</dd></div>)}</dl>}
@@ -39,6 +38,6 @@ export function ConceptBasics({ basics, onGenerate }: { basics?: Basics; onGener
           {basics.distinction && <p className="border-l-2 border-amber-400/60 pl-3 leading-relaxed text-zinc-400">{basics.distinction}</p>}
         </div></details>}
       </div>
-    </details>
+    </section>
   );
 }

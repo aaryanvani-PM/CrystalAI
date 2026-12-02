@@ -12,7 +12,7 @@ export function createLesson(data: LessonSceneContent, audience: ReaderLevel = '
   const ids = nodes.map(node => node.id).slice(0, 7);
   const coreIds = ids.length > 3 ? ids.slice(1, -1) : ids;
   return { version: 1, audience, scenes: [
-    { id: 'overview', title: 'The big picture', question: 'How do the main parts connect?', focusNodeIds: ids },
+    { id: 'overview', title: 'The big picture', question: data.exploration?.question || 'How do the main parts connect?', focusNodeIds: ids },
     { id: 'mechanism', title: 'Inside the mechanism', question: plan?.mechanismQuestion || 'What causes the central change, and why does each part matter?', focusNodeIds: coreIds },
     { id: 'example', title: 'One concrete example', question: plan?.exampleQuestion || 'What happens to one concrete input or person as this process unfolds?', focusNodeIds: ids },
     { id: 'exceptions', title: 'When the picture changes', question: plan?.exceptionsQuestion || 'Which conditions change the outcome, and what happens instead?', focusNodeIds: coreIds },

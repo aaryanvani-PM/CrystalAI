@@ -40,11 +40,14 @@ export function useLesson(data: MinimalInfographicData | null, onChange: (data: 
     }
   };
 
-  const updateCurrentView = (next: MinimalInfographicData) => {
+  // Scroll tracking changes the current editing/export target without generating anything.
+  const activateScene = (sceneId: LessonSceneId) => { setSelectedId(sceneId); };
+
+  const updateCurrentView = (next: MinimalInfographicData, target: LessonSceneId = selectedId) => {
     cancel();
     const source = current.current;
     if (!source) return;
-    onChange(selectedId === 'overview' ? { ...next, lesson: source.lesson } : cacheScene(source, selectedId, next));
+    onChange(target === 'overview' ? { ...next, lesson: source.lesson } : cacheScene(source, target, next));
   };
 
   const refine = async (editInstruction: string) => {
@@ -60,9 +63,8 @@ export function useLesson(data: MinimalInfographicData | null, onChange: (data: 
     else onChange(cacheScene(source, target, refined));
   };
 
-  const explainBasics = async (signal: AbortSignal) => {
+  const explainBasics = async (signal: AbortSignal, target: LessonSceneId = selectedId) => {
     const source = current.current;
-    const target = selectedId;
     const view = source && sceneDocument(source, target);
     if (!source || !view) return;
     const { lesson: _lesson, ...standalone } = view as MinimalInfographicData;
@@ -73,8 +75,8 @@ export function useLesson(data: MinimalInfographicData | null, onChange: (data: 
     onChange(target === 'overview' ? updated : cacheScene(source, target, updated));
   };
 
-  const addExploration = async (signal: AbortSignal) => {
-    const source = current.current, target = selectedId;
+  const addExploration = async (signal: AbortSignal, target: LessonSceneId = selectedId) => {
+    const source = current.current;
     const view = source && sceneDocument(source, target);
     if (!source || !view) return;
     const { lesson: _lesson, ...standalone } = view as MinimalInfographicData;
@@ -86,7 +88,7 @@ export function useLesson(data: MinimalInfographicData | null, onChange: (data: 
   };
 
   return {
-    document, selectedId, loading, error, selectScene, reset, cancel, refine, updateCurrentView, explainBasics, addExploration,
+    document, selectedId, loading, error, selectScene, activateScene, reset, cancel, refine, updateCurrentView, explainBasics, addExploration,
     displayedData: document ? sceneDocument(document, selectedId) : null,
     replaceDocument: (next: MinimalInfographicData) => { reset(); onChange(withLesson(next)); },
   };

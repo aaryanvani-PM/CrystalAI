@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { MinimalInfographicData } from './types/infographic';
+import { LESSON_SCENE_IDS, type LessonSceneId, type MinimalInfographicData } from './types/infographic';
 import { SAMPLE_INFOGRAPHICS } from './data/sampleInfographics';
 import { PromptBar, BlueprintCarousel } from './components/PromptBar';
 import { useLesson } from './hooks/useLesson';
-import { withLesson, SCENE_LABELS } from './utils/lesson';
+import { withLesson, sceneDocument, SCENE_LABELS } from './utils/lesson';
 import { LessonNavigator } from './components/LessonNavigator';
 import { InfographicCanvas } from './components/InfographicCanvas';
 import { SynthesisLoadingState } from './components/SynthesisLoadingState';
@@ -145,6 +145,25 @@ export default function App() {
   };
 
   const canvasViewportRef = useRef<HTMLDivElement>(null);
+  const jumpToSection = (id: LessonSceneId) => {
+    lesson.activateScene(id);
+    document.getElementById(`lesson-section-${id}`)?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
+  };
+  useEffect(() => {
+    if (!data || isLoading) return;
+    let frame = 0;
+    const track = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const sections = Array.from(document.querySelectorAll<HTMLElement>('[data-lesson-section]'));
+        const current = sections.filter(el => el.getBoundingClientRect().top <= 180).at(-1) || sections[0];
+        if (current) lesson.activateScene(current.dataset.lessonSection as LessonSceneId);
+      });
+    };
+    window.addEventListener('scroll', track, { passive: true });
+    return () => { window.removeEventListener('scroll', track); cancelAnimationFrame(frame); };
+  }, [data?.id, isLoading]);
+
 
   const scrollToCanvas = () => {
     setTimeout(() => {
@@ -161,7 +180,7 @@ export default function App() {
   };
 
   // Generate new infographic from natural language prompt
-  const handleGenerate = async (prompt: string, audience = 'beginner') => {
+  const handleGenerate = async (prompt: string) => {
     lesson.cancel();
     try {
       setIsLoading(true);
@@ -171,7 +190,7 @@ export default function App() {
 
       const generated = await postJsonWithRetry<MinimalInfographicData>(
         '/api/infographic/generate',
-        { prompt, audience },
+        { prompt },
         1
       );
       lesson.replaceDocument(parseInfographic(generated));
@@ -350,25 +369,27 @@ export default function App() {
             </div>
           ) : data && lesson.document ? (
             <>
-            <LessonNavigator data={lesson.document} selectedId={lesson.selectedId} loading={lesson.loading} disabled={isAiRefining} onSelect={lesson.selectScene} />
-            <div role="tabpanel" id="lesson-view" aria-labelledby={`lesson-tab-${lesson.selectedId}`} aria-busy={Boolean(lesson.loading)}>
-            {lesson.loading ? <SynthesisLoadingState promptText={`${SCENE_LABELS[lesson.selectedId]} · ${lesson.document.lesson!.scenes.find(scene => scene.id === lesson.selectedId)?.question}`} /> : lesson.displayedData ? (
-            <InfographicCanvas
-              key={lesson.displayedData.id}
-              data={lesson.displayedData}
-              saveStatus={saveStatus}
-              onUndo={history.length ? undo : undefined}
-              domainInfo={currentDomainInfo}
-              onOpenEditor={() => setIsEditorOpen(true)}
-              onOpenShare={() => setIsShareOpen(true)}
-              onOpenExport={() => setIsExportOpen(true)}
-              onReset={handleResetToDefault}
-              onExplainBasics={isAiRefining ? undefined : lesson.explainBasics}
-              onAddExploration={isAiRefining ? undefined : lesson.addExploration}
-            />
-            ) : <div className="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-6 space-y-3"><h3 className="font-semibold">Create the {SCENE_LABELS[lesson.selectedId].toLowerCase()} view</h3><p className="text-sm text-zinc-400">Explore the next part of this lesson with a connected visual.</p><button type="button" onClick={() => lesson.selectScene(lesson.selectedId)} className="rounded-xl bg-blue-600 px-4 py-2 text-sm">Generate this view</button></div>}
-            {lesson.error && <div role="alert" className="mt-3 rounded-xl border border-amber-800/50 bg-amber-950/20 p-4 text-sm text-amber-200 space-y-3"><p>{lesson.error}</p><div className="flex gap-3"><button type="button" onClick={() => lesson.selectScene(lesson.selectedId)} className="underline">Try this view again</button><button type="button" onClick={() => lesson.selectScene('overview')} className="underline">Back to overview</button></div></div>}
+            <LessonNavigator data={lesson.document} selectedId={lesson.selectedId} loading={lesson.loading} disabled={isAiRefining} onSelect={jumpToSection} />
+            <div className="space-y-10 sm:space-y-14">
+            {LESSON_SCENE_IDS.map((id, index) => {
+              const view = sceneDocument(lesson.document!, id);
+              const scene = lesson.document!.lesson!.scenes[index];
+              return <section key={`${data.id}:${id}`} id={`lesson-section-${id}`} data-lesson-section={id} aria-labelledby={`lesson-heading-${id}`} className="scroll-mt-20 min-w-0">
+                <div className="flex items-start gap-3 mb-3 px-1"><span className="flex items-center justify-center rounded-full w-8 h-8 shrink-0 text-sm font-bold bg-blue-500/15 text-blue-300 border border-blue-500/30">{index + 1}</span><div><h2 id={`lesson-heading-${id}`} className="text-lg font-bold">{SCENE_LABELS[id]}</h2><p className="text-xs text-zinc-500 mt-1">{scene.question}</p></div></div>
+                {view ? <InfographicCanvas
+                  data={view} exportActive={lesson.selectedId === id} saveStatus={saveStatus}
+                  onUndo={history.length ? undo : undefined} domainInfo={currentDomainInfo}
+                  onOpenEditor={() => { lesson.activateScene(id); setIsEditorOpen(true); }}
+                  onOpenShare={() => { lesson.activateScene(id); setIsShareOpen(true); }}
+                  onOpenExport={() => { lesson.activateScene(id); setIsExportOpen(true); }}
+                  onReset={handleResetToDefault}
+                  onExplainBasics={isAiRefining || id !== 'overview' ? undefined : signal => lesson.explainBasics(signal, id)}
+                  onAddExploration={isAiRefining ? undefined : signal => lesson.addExploration(signal, id)}
+                /> : lesson.loading === id ? <SynthesisLoadingState promptText={scene.question} /> : <div className="rounded-xl border border-zinc-800 p-5 space-y-3"><p className="text-sm text-zinc-400">This older lesson does not have this visual section yet.</p><button type="button" disabled={isAiRefining} onClick={() => handleGenerate(data.originalPrompt || data.title)} className="rounded-lg bg-blue-600 px-4 py-2 text-sm">Create all four visuals together</button></div>}
+              </section>;
+            })}
             </div>
+            {lesson.error && <p role="alert" className="mt-3 text-sm text-amber-200">{lesson.error}</p>}
             </>
           ) : (
             <EmptyCanvasNudge
