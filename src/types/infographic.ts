@@ -319,6 +319,12 @@ export interface ConceptBasics {
   terms: Array<{ term: string; meaning: string }>;
   miniExample: { before: string; change: string; after: string };
   distinction?: string;
+  visual?: RepresentationVisual;
+}
+/** A hypothetical two-district illustration with one representative each. */
+export interface RepresentationVisual {
+  kind: 'representation';
+  districts: [{ name: string; population: number }, { name: string; population: number }];
 }
 /** A scene is a complete visual, without nesting another lesson. */
 export type LessonSceneContent = Omit<MinimalInfographicData, 'lesson'>;

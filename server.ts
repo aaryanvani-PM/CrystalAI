@@ -9,7 +9,8 @@ import { TEXT_BUDGET, type MinimalInfographicData, type ReaderLevel } from './sr
 import { createLesson } from './src/utils/lesson.ts';
 import { buildScenePrompt } from './src/utils/scenePrompt.ts';
 import { conceptBasicsSchema, lessonPlanSchema, parseInfographic, validateGeneratedInfographic } from './src/utils/infographicValidation.ts';
-import { buildBasicsPrompt } from './src/utils/basicsPrompt.ts';
+import { BASICS_VISUAL_INSTRUCTION, buildBasicsPrompt } from './src/utils/basicsPrompt.ts';
+import { canIllustrateRepresentation } from './src/utils/representation.ts';
 import { generationFailure, InvalidGenerationError } from './src/utils/generationErrors.ts';
 
 dotenv.config();
@@ -140,6 +141,13 @@ const CONCEPT_BASICS_SCHEMA: Schema = {
       before: { type: Type.STRING }, change: { type: Type.STRING }, after: { type: Type.STRING },
     }, required: ['before', 'change', 'after'] },
     distinction: { type: Type.STRING, description: 'Optional important distinction or scope limit, e.g. a concept versus a specific proposed law. <=240 chars.' },
+    visual: { type: Type.OBJECT, description: 'For electoral boundary topics only: a hypothetical population comparison with ONE representative per district. Never actual political power scores.', properties: {
+      kind: { type: Type.STRING, enum: ['representation'] },
+      districts: { type: Type.ARRAY, minItems: '2', maxItems: '2', items: { type: Type.OBJECT, properties: {
+        name: { type: Type.STRING, description: 'Distinct district name <=24 chars' },
+        population: { type: Type.INTEGER, description: 'Positive whole hypothetical population <=1 billion. Two districts must sum to an even total.' },
+      }, required: ['name', 'population'] } },
+    }, required: ['kind', 'districts'] },
   },
   required: ['term', 'meaning', 'terms', 'miniExample'],
 };
@@ -779,7 +787,10 @@ app.post('/api/infographic/basics', async (req: Request, res: Response): Promise
         responseMimeType: 'application/json', responseSchema: CONCEPT_BASICS_SCHEMA,
       }, 0, Math.max(1, Math.min(12000, deadline - Date.now())));
       let basics;
-      try { basics = conceptBasicsSchema.parse(safeExtractJson(response.text || '')); }
+      try {
+        basics = conceptBasicsSchema.parse(safeExtractJson(response.text || ''));
+        if (canIllustrateRepresentation(currentData.basics?.term || currentData.title, `${currentData.basics?.meaning || ''} ${currentData.originalPrompt || ''}`) && !basics.visual) throw new Error('Missing population visual.');
+      }
       catch { throw new InvalidGenerationError('The basic explanation was incomplete.'); }
       res.json(basics); return;
     } catch (error) { lastError = error; }
@@ -841,6 +852,7 @@ Rider requests -> Find nearby drivers (map cells) -> Rank by ETA -> Batch & assi
 
   const teachingRules = `EXPLANATION PLAN:
 - Reader level: ${audience}. First decide the learning goal, core takeaway, and any important assumptions; return these in explanation.
+${BASICS_VISUAL_INSTRUCTION}
 - Before the process, return basics: define the CORE unfamiliar concept for someone with zero topic knowledge, plus 0–4 prerequisite terms used in the definition or visual. Never define a term using itself or other unexplained jargon. Provide one tiny, consistent before/change/after miniExample with each frame <=180 chars; these frames are illustrative, never measured data. Core term <=48, meaning <=240; supporting terms use the same limits.
 - For policy or bill questions, distinguish the general concept from a specific proposed law. If no bill text, jurisdiction, date, or reliable source is supplied, state that scope limit in basics.distinction and explanation.assumptions; do not invent the bill's provisions, status, seat counts, or schedule. Explain general concepts only. For other topics, use distinction only when it prevents a real misconception.
 - For the overview, also return lessonPlan with three specific questions for mechanism, example, and exceptions views. Each deeper view must add a distinct learning goal. Keep the overview focused; deeper views are generated separately.
@@ -929,6 +941,7 @@ Return pure JSON keeping all existing schema fields.`;
       });
       if (!result.explanation) throw new Error('Missing explanation plan.');
       if (!sceneId && !result.basics) throw new Error('Missing beginner prerequisites.');
+      if (result.basics && canIllustrateRepresentation(result.basics.term, result.basics.meaning) && !result.basics.visual) throw new Error('Missing population visual.');
       if (result.cardType === 'dynamic-slider-schedule') throw new Error('Generated simulations require a supported model.');
       if (sceneId && result.cardType !== 'flow') throw new Error('Deeper views must use the flow renderer.');
       if (!sceneId) result.lesson = createLesson(result, audience, lessonPlanSchema.parse(parsed.lessonPlan));

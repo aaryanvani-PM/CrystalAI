@@ -27,6 +27,8 @@ The interface is branded **VisualizerAI**. This is a React/TypeScript prototype 
 
 All bundled samples and templates remain loadable. Generated cards receive stricter text and structural checks than legacy saved examples.
 
+Electoral-boundary introductions use an interactive district illustration rather than three paragraphs. People symbols stay fixed while a boundary control redistributes a hypothetical population between two districts, with one representative in each. Population totals stay constant; equalized populations and representation-per-person bars are calculated from the supplied counts, using a shared scale. **Before** and **Equalize populations** reveal the comparison; the slider explores intermediate boundaries. The diagram is conceptual, not a real map or political-power prediction. Older relevant introductions offer **Make this example visual** to request structured data without rebuilding their lesson. Definitions and scope notes sit behind **More context**.
+
 ## Trust and generation behavior
 
 - Generated explanations and all numeric examples are **unverified**. The UI labels illustrative numbers. There is no retrieval, source verification, measured analytics connection, or validated domain simulation.

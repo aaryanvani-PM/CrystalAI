@@ -48,6 +48,17 @@ const slider = z.object({
   }
 });
 
+export const representationVisualSchema = z.object({
+  kind: z.literal('representation'),
+  districts: z.tuple([
+    z.object({ name: z.string().trim().min(1).max(24), population: z.number().int().min(1).max(1e9) }),
+    z.object({ name: z.string().trim().min(1).max(24), population: z.number().int().min(1).max(1e9) }),
+  ]),
+}).superRefine((visual, ctx) => {
+  if (visual.districts[0].name.toLowerCase() === visual.districts[1].name.toLowerCase()) ctx.addIssue({ code: 'custom', message: 'Districts need distinct names.' });
+  if ((visual.districts[0].population + visual.districts[1].population) % 2 !== 0) ctx.addIssue({ code: 'custom', message: 'Choose a total that can be split into two whole populations.' });
+});
+
 export const conceptBasicsSchema = z.object({
   term: z.string().trim().min(1).max(TEXT_BUDGET.basicTerm),
   meaning: z.string().trim().min(1).max(TEXT_BUDGET.basicMeaning),
@@ -61,6 +72,7 @@ export const conceptBasicsSchema = z.object({
     after: z.string().trim().min(1).max(TEXT_BUDGET.basicExample),
   }),
   distinction: z.string().trim().min(1).max(TEXT_BUDGET.basicMeaning).optional(),
+  visual: representationVisualSchema.optional(),
 }).superRefine((basics, ctx) => {
   const terms = [basics.term, ...basics.terms.map(item => item.term)].map(term => term.toLowerCase());
   if (new Set(terms).size !== terms.length) ctx.addIssue({ code: 'custom', path: ['terms'], message: 'Define each term only once.' });

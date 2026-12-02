@@ -92,6 +92,31 @@ test('basics requests reject invalid documents and missing configuration before 
   assert.equal(calls, 0);
 });
 
+test('a saved electoral-boundary introduction upgrades to visual data without regenerating its diagram', async () => {
+  const data = candidate(); data.basics!.term = 'Constituency boundary redrawing';
+  const visual = { kind: 'representation', districts: [{ name: 'Alpha', population: 10000 }, { name: 'Beta', population: 50000 }] };
+  let calls = 0;
+  await withApi({ hasApiKey: () => true, generate: (async (_model: string, prompt: string) => {
+    calls++; assert.match(prompt, /visual with kind representation is REQUIRED/);
+    return { text: JSON.stringify(calls === 1 ? data.basics : { ...data.basics, visual }) };
+  }) as any }, async url => {
+    const response = await fetch(`${url}/api/infographic/basics`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ currentData: data }) });
+    assert.equal(response.status, 200); assert.deepEqual((await response.json()).visual, visual);
+  });
+  assert.equal(calls, 2);
+});
+
+test('new electoral-boundary overviews require a population visual and retain its structured counts', async () => {
+  const data = candidate(); data.basics!.term = 'Delimitation';
+  const visual = { kind: 'representation', districts: [{ name: 'Alpha', population: 10000 }, { name: 'Beta', population: 50000 }] };
+  let calls = 0;
+  await withApi({ hasApiKey: () => true, generate: (async () => ({ text: JSON.stringify(++calls === 1 ? data : { ...data, basics: { ...data.basics, visual } }) })) as any }, async url => {
+    const response = await post(url, { prompt: 'Explain electoral delimitation' });
+    assert.equal(response.status, 200); assert.deepEqual((await response.json()).basics.visual, visual);
+  });
+  assert.equal(calls, 2);
+});
+
 test('basics requests fall back from invalid definitions and report quota errors', async () => {
   let calls = 0;
   await withApi({ hasApiKey: () => true, generate: (async () => ({ text: JSON.stringify(++calls === 1 ? { term: 'Incomplete' } : candidate().basics) })) as any }, async url => {
