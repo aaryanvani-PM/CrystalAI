@@ -364,6 +364,7 @@ export default function App() {
               onOpenExport={() => setIsExportOpen(true)}
               onReset={handleResetToDefault}
               onExplainBasics={isAiRefining ? undefined : lesson.explainBasics}
+              onAddExploration={isAiRefining ? undefined : lesson.addExploration}
             />
             ) : <div className="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-6 space-y-3"><h3 className="font-semibold">Create the {SCENE_LABELS[lesson.selectedId].toLowerCase()} view</h3><p className="text-sm text-zinc-400">Explore the next part of this lesson with a connected visual.</p><button type="button" onClick={() => lesson.selectScene(lesson.selectedId)} className="rounded-xl bg-blue-600 px-4 py-2 text-sm">Generate this view</button></div>}
             {lesson.error && <div role="alert" className="mt-3 rounded-xl border border-amber-800/50 bg-amber-950/20 p-4 text-sm text-amber-200 space-y-3"><p>{lesson.error}</p><div className="flex gap-3"><button type="button" onClick={() => lesson.selectScene(lesson.selectedId)} className="underline">Try this view again</button><button type="button" onClick={() => lesson.selectScene('overview')} className="underline">Back to overview</button></div></div>}

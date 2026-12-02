@@ -5,6 +5,9 @@ import { DynamicSliderScheduleCard } from './cards/DynamicSliderScheduleCard';
 import { PipelineStepperCard } from './cards/PipelineStepperCard';
 import { FlowDiagramCard } from './cards/FlowDiagramCard';
 import { ConceptBasics } from './ConceptBasics';
+import { ExplorationPanel } from './ExplorationPanel';
+import { SectionHeading } from './SectionHeading';
+import { getExploration, modelInsight } from '../utils/exploration';
 import {
   Sliders,
   Share2,
@@ -28,6 +31,7 @@ interface Props {
   onOpenExport?: () => void;
   onReset?: () => void;
   onExplainBasics?: (signal: AbortSignal) => Promise<void>;
+  onAddExploration?: (signal: AbortSignal) => Promise<void>;
 }
 
 export const InfographicCanvas: React.FC<Props> = ({
@@ -40,6 +44,7 @@ export const InfographicCanvas: React.FC<Props> = ({
   onOpenExport,
   onReset,
   onExplainBasics,
+  onAddExploration,
 }) => {
   const [zoom, setZoom] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -217,25 +222,28 @@ export const InfographicCanvas: React.FC<Props> = ({
 
       <div className="flex flex-col gap-3">
         <p className="text-xs text-amber-200/80">
-          {data.generationInfo?.origin === 'ai' ? 'AI-generated explanation' : 'Example visual'} · Numbers are illustrative and unverified.
+          {data.generationInfo?.origin === 'ai' ? 'AI-generated lesson' : 'Example lesson'} · Illustrative inputs; review AI-written claims.
         </p>
         <ConceptBasics basics={data.basics} onGenerate={onExplainBasics} />
+        <ExplorationPanel data={data} onGenerate={onAddExploration} />
         {data.explanation && (
-          <section aria-label="Explanation overview" className="rounded-2xl border border-blue-500/20 bg-blue-500/5 p-4 space-y-2">
-            <p className="text-xs font-medium text-blue-300">What you’ll understand · {data.explanation.learningGoal}</p>
-            <p className="text-base leading-relaxed text-zinc-100">{data.explanation.takeaway}</p>
-            {(data.explanation.example || data.explanation.assumptions.length > 0) && (
-              <details className="text-sm text-zinc-300">
-                <summary className="cursor-pointer text-blue-300">Example and assumptions</summary>
+          <section aria-label="Explanation overview" className="rounded-2xl border border-amber-500/20 bg-amber-500/[0.035] p-4 sm:p-5 space-y-4">
+            <SectionHeading eyebrow="What to notice" title="The key insight" tone="amber" />
+            <p className="text-base leading-relaxed text-zinc-100">{modelInsight(getExploration(data)) || data.explanation.takeaway}</p>
+            <details className="text-sm text-zinc-400">
+                <summary className="cursor-pointer text-amber-200/80">Learning goal, original example & assumptions</summary>
+                <p className="mt-3 leading-relaxed">{data.explanation.learningGoal}</p>
+                {modelInsight(getExploration(data)) && <p className="mt-2 leading-relaxed">Original takeaway: {data.explanation.takeaway}</p>}
                 {data.explanation.example && <p className="mt-3 leading-relaxed">{data.explanation.example}</p>}
                 {data.explanation.assumptions.length > 0 && <ul className="mt-2 list-disc pl-5 space-y-1">{data.explanation.assumptions.map((a, i) => <li key={i}>{a}</li>)}</ul>}
               </details>
-            )}
           </section>
         )}
       </div>
 
       {/* Dynamic Card Archetype */}
+      <section aria-label="Step-by-step mechanism" className="space-y-4 border-t border-violet-400/20 pt-5 mt-1">
+      <SectionHeading eyebrow={getExploration(data) ? 'How it works · starting example' : 'How it works'} title="Follow the mechanism" tone="violet" />
       {data.cardType === 'flow' && (
         <FlowDiagramCard data={data} isFullscreen={isFullscreen} />
       )}
@@ -257,6 +265,7 @@ export const InfographicCanvas: React.FC<Props> = ({
         ) : (
           <ScenarioAreaCard data={data} />
         ))}
+      </section>
     </div>
   );
 

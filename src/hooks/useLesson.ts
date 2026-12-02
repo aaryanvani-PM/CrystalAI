@@ -3,6 +3,7 @@ import type { LessonSceneId, MinimalInfographicData } from '../types/infographic
 import { cacheScene, sceneDocument, withLesson } from '../utils/lesson';
 import { conceptBasicsSchema, parseInfographic } from '../utils/infographicValidation';
 import { postJsonWithRetry } from '../utils/api';
+import { parseExploration } from '../utils/explorationValidation';
 
 export function useLesson(data: MinimalInfographicData | null, onChange: (data: MinimalInfographicData) => void) {
   const document = useMemo(() => data ? withLesson(data) : null, [data]);
@@ -72,8 +73,20 @@ export function useLesson(data: MinimalInfographicData | null, onChange: (data: 
     onChange(target === 'overview' ? updated : cacheScene(source, target, updated));
   };
 
+  const addExploration = async (signal: AbortSignal) => {
+    const source = current.current, target = selectedId;
+    const view = source && sceneDocument(source, target);
+    if (!source || !view) return;
+    const { lesson: _lesson, ...standalone } = view as MinimalInfographicData;
+    const exploration = parseExploration(await postJsonWithRetry('/api/infographic/explore', { currentData: standalone }, 1, signal));
+    if (signal.aborted) return;
+    if (current.current !== source) throw new Error('The lesson changed while the exploration was being created. Try again with the latest version.');
+    const updated = { ...view, exploration, updatedAt: Date.now() };
+    onChange(target === 'overview' ? updated : cacheScene(source, target, updated));
+  };
+
   return {
-    document, selectedId, loading, error, selectScene, reset, cancel, refine, updateCurrentView, explainBasics,
+    document, selectedId, loading, error, selectScene, reset, cancel, refine, updateCurrentView, explainBasics, addExploration,
     displayedData: document ? sceneDocument(document, selectedId) : null,
     replaceDocument: (next: MinimalInfographicData) => { reset(); onChange(withLesson(next)); },
   };

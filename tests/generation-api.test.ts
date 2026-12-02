@@ -14,6 +14,7 @@ const candidate = () => {
   data.flowConfig!.steps!.forEach(s => { s.shortName = s.shortName.slice(0, 14); });
   data.explanation = { learningGoal: 'Understand the sequence', takeaway: 'Each step prepares the next.', assumptions: ['A simplified example.'] };
   data.basics = { term: 'Mortgage', meaning: 'A loan to buy a home, with the home used as security.', terms: [{ term: 'Interest', meaning: 'The charge for borrowing money.' }], miniExample: { before: 'An imagined buyer cannot pay the whole price.', change: 'A lender provides a loan secured by the home.', after: 'The buyer owns the home and repays the loan over time.' } };
+  data.exploration = { title: 'See how missing documents change approval', question: 'What changes when the application is incomplete?', assumptions: ['A simplified qualitative example.'], model: { kind: 'scenarios', choiceLabel: 'Application documents', options: [{ id: 'complete', label: 'Complete', condition: 'All requested documents are provided.', mechanism: 'The lender can evaluate the application.', outcome: 'The review can proceed.', signal: 'steady' }, { id: 'missing', label: 'Missing', condition: 'Income documents are missing.', mechanism: 'The lender needs information before continuing.', outcome: 'The review pauses.', signal: 'blocked' }] } };
   return { ...data, lessonPlan: { mechanismQuestion: 'How do the checks determine approval?', exampleQuestion: 'Follow one illustrative application through closing.', exceptionsQuestion: 'What changes when documents are incomplete?' } };
 };
 async function withApi(options: Parameters<typeof createApp>[0], check: (url: string) => Promise<void>) {
@@ -92,6 +93,42 @@ test('basics requests reject invalid documents and missing configuration before 
   assert.equal(calls, 0);
 });
 
+test('legacy interest lessons get a calculated exploration without rebuilding their flow', async () => {
+  const data = candidate(); data.title = 'How compound interest grows'; data.originalPrompt = 'Compare simple and compound interest';
+  const before = JSON.stringify(data);
+  const result = { title: 'Change the rate and see growth', question: 'How does the rate change the final balance?', assumptions: ['Annual compounding and no additional deposits.'], model: { kind: 'compound-interest', principal: 1000, annualRate: 8, years: 30, currency: 'USD' } };
+  let calls = 0;
+  await withApi({ hasApiKey: () => true, generate: (async (_model: string, contents: string, config: any) => {
+    calls++; assert.match(contents, /interactive exploration/); assert.ok(config.responseSchema.properties.model.anyOf.length >= 5);
+    return { text: JSON.stringify(calls === 1 ? data.exploration : result) };
+  }) as any }, async url => {
+    const response = await fetch(`${url}/api/infographic/explore`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ currentData: data }) });
+    assert.equal(response.status, 200); assert.deepEqual(await response.json(), result);
+  });
+  assert.equal(calls, 2); assert.equal(JSON.stringify(data), before);
+});
+
+test('exploration requests reject invalid input, missing keys and unusable model data', async () => {
+  let calls = 0;
+  await withApi({ hasApiKey: () => false, generate: (async () => { calls++; }) as any }, async url => {
+    const request = (currentData: unknown) => fetch(`${url}/api/infographic/explore`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ currentData }) });
+    assert.equal((await request({ title: 'Incomplete' })).status, 400);
+    assert.equal((await request(candidate())).status, 503);
+  });
+  assert.equal(calls, 0);
+  await withApi({ hasApiKey: () => true, generate: (async () => ({ text: '{"title":"Fake","model":{"kind":"execute-code"}}' })) as any }, async url => {
+    const response = await fetch(`${url}/api/infographic/explore`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ currentData: candidate() }) });
+    assert.equal(response.status, 502); assert.equal((await response.json()).code, 'INVALID_GENERATION');
+  });
+});
+
+test('new visual lessons must include an interactive experiment', async () => {
+  const { exploration: _exploration, ...data } = candidate();
+  await withApi({ hasApiKey: () => true, generate: (async () => ({ text: JSON.stringify(data) })) as any }, async url => {
+    assert.equal((await post(url, { prompt: 'Explain a concept' })).status, 502);
+  });
+});
+
 test('a saved electoral-boundary introduction upgrades to visual data without regenerating its diagram', async () => {
   const data = candidate(); data.basics!.term = 'Constituency boundary redrawing';
   const visual = { kind: 'representation', districts: [{ name: 'Alpha', population: 10000 }, { name: 'Beta', population: 50000 }] };
@@ -110,7 +147,7 @@ test('new electoral-boundary overviews require a population visual and retain it
   const data = candidate(); data.basics!.term = 'Delimitation';
   const visual = { kind: 'representation', districts: [{ name: 'Alpha', population: 10000 }, { name: 'Beta', population: 50000 }] };
   let calls = 0;
-  await withApi({ hasApiKey: () => true, generate: (async () => ({ text: JSON.stringify(++calls === 1 ? data : { ...data, basics: { ...data.basics, visual } }) })) as any }, async url => {
+  await withApi({ hasApiKey: () => true, generate: (async () => ({ text: JSON.stringify(++calls === 1 ? data : { ...data, basics: { ...data.basics, visual }, exploration: { ...data.exploration, model: visual } }) })) as any }, async url => {
     const response = await post(url, { prompt: 'Explain electoral delimitation' });
     assert.equal(response.status, 200); assert.deepEqual((await response.json()).basics.visual, visual);
   });

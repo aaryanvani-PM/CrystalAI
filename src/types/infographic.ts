@@ -284,6 +284,7 @@ export interface MinimalInfographicData {
   };
 
   basics?: ConceptBasics;
+  exploration?: InteractiveExploration;
   explanation?: {
     learningGoal: string;
     takeaway: string;
@@ -325,6 +326,24 @@ export interface ConceptBasics {
 export interface RepresentationVisual {
   kind: 'representation';
   districts: [{ name: string; population: number }, { name: string; population: number }];
+}
+export interface CompoundInterestModel {
+  kind: 'compound-interest'; principal: number; annualRate: number; years: number; currency: 'USD' | 'INR' | 'EUR' | 'GBP';
+}
+export interface DecayModel {
+  kind: 'decay'; initial: number; halfLife: number; duration: number; amountLabel: string; amountUnit: string; timeUnit: string;
+}
+export interface ProportionalModel {
+  kind: 'proportional'; input: number; maxInput: number; coefficient: number;
+  inputLabel: string; inputUnit: string; coefficientLabel: string; coefficientUnit: string; outputLabel: string; outputUnit: string;
+}
+export interface ScenarioModel {
+  kind: 'scenarios'; choiceLabel: string;
+  options: Array<{ id: string; label: string; condition: string; mechanism: string; outcome: string; signal: 'growth' | 'blocked' | 'steady' | 'decline' | 'change' }>;
+}
+export interface InteractiveExploration {
+  title: string; question: string; assumptions: string[];
+  model: RepresentationVisual | CompoundInterestModel | DecayModel | ProportionalModel | ScenarioModel;
 }
 /** A scene is a complete visual, without nesting another lesson. */
 export type LessonSceneContent = Omit<MinimalInfographicData, 'lesson'>;

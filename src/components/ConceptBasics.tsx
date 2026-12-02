@@ -1,8 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowRight, BookOpen, Loader2, Circle, Shuffle, CircleCheck } from 'lucide-react';
+import { BookOpen, Loader2 } from 'lucide-react';
 import type { ConceptBasics as Basics } from '../types/infographic';
-import { RepresentationExample } from './RepresentationExample';
-import { canIllustrateRepresentation } from '../utils/representation';
+
 
 export function ConceptBasics({ basics, onGenerate }: { basics?: Basics; onGenerate?: (signal: AbortSignal) => Promise<void> }) {
   const [loading, setLoading] = useState(false);
@@ -28,27 +27,15 @@ export function ConceptBasics({ basics, onGenerate }: { basics?: Basics; onGener
       {error && <p role="alert" className="text-sm text-amber-200">{error}</p>}
     </section>
   ) : null;
-  const frames = [
-    { label: 'Before', text: basics.miniExample.before, Icon: Circle },
-    { label: 'What changes', text: basics.miniExample.change, Icon: Shuffle },
-    { label: 'After', text: basics.miniExample.after, Icon: CircleCheck },
-  ];
-  const canUpgrade = !basics.visual && onGenerate && canIllustrateRepresentation(basics.term, basics.meaning);
   return (
     <details open className="rounded-2xl border border-sky-500/25 bg-sky-500/5 p-4 group" aria-label="Concept basics">
-      <summary className="cursor-pointer text-sm font-semibold text-sky-200">Start here · What does “{basics.term}” mean?</summary>
+      <summary className="cursor-pointer marker:text-sky-400"><h3 className="inline-block align-middle ml-1"><span className="block text-[10px] sm:text-[11px] font-bold tracking-[0.18em] uppercase text-sky-300 mb-1">The idea</span><span className="block text-lg sm:text-xl font-bold text-zinc-100">What is {basics.term}?</span></h3></summary>
       <div className="mt-3 space-y-4">
         <p className="text-base leading-relaxed text-zinc-100">{basics.meaning}</p>
-        {basics.visual ? <RepresentationExample visual={basics.visual} /> : canUpgrade ? <div className="rounded-xl border border-zinc-700/70 bg-[#10151e] p-4 space-y-2"><p className="text-sm text-zinc-300">See how district populations change representation.</p><button type="button" onClick={generate} disabled={loading} className="flex gap-2 items-center rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-xs text-sky-200 disabled:opacity-60">{loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Shuffle className="w-4 h-4" />}{loading ? 'Building the visual…' : 'Make this example visual'}</button></div> : <figure aria-label="Illustrative before and after example" className="space-y-2">
-          <figcaption className="text-xs text-zinc-400">A tiny example · illustrative</figcaption>
-          <ol className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {frames.map(({ Icon, ...frame }, index) => <li key={frame.label} className="relative rounded-xl border border-zinc-700/70 bg-[#111820] p-3"><Icon aria-hidden="true" className="w-5 h-5 text-sky-300 mb-2" /><p className="text-xs font-semibold text-sky-300">{frame.label}</p><p className="mt-1.5 text-sm leading-relaxed text-zinc-200">{frame.text}</p>{index < 2 && <><ArrowRight aria-hidden="true" className="hidden sm:block absolute -right-3 top-1/2 z-10 h-4 w-4 text-sky-400" /><ArrowDown aria-hidden="true" className="sm:hidden absolute -bottom-3 left-1/2 z-10 h-4 w-4 text-sky-400" /></>}</li>)}
-          </ol>
-        </figure>}
         {error && <p role="alert" className="text-sm text-amber-200">{error}</p>}
-        {(basics.terms.length > 0 || basics.distinction || canUpgrade) && <details className="text-xs text-zinc-400"><summary className="cursor-pointer hover:text-sky-200">More context{basics.terms.length ? ` · ${basics.terms.length} key terms` : ''}</summary><div className="mt-3 space-y-3">
+        {(basics.terms.length > 0 || basics.distinction || basics.miniExample) && <details className="text-xs text-zinc-400"><summary className="cursor-pointer hover:text-sky-200">More context{basics.terms.length ? ` · ${basics.terms.length} key terms` : ''}</summary><div className="mt-3 space-y-3">
           {basics.terms.length > 0 && <dl className="grid sm:grid-cols-2 gap-3">{basics.terms.map(item => <div key={item.term}><dt className="font-medium text-sky-200">{item.term}</dt><dd className="mt-1 text-zinc-300 leading-relaxed">{item.meaning}</dd></div>)}</dl>}
-          {canUpgrade && <p className="leading-relaxed text-zinc-300">{basics.miniExample.before} {basics.miniExample.change} {basics.miniExample.after}</p>}
+          {basics.miniExample && <p className="leading-relaxed text-zinc-300">{basics.miniExample.before} {basics.miniExample.change} {basics.miniExample.after}</p>}
           {basics.distinction && <p className="border-l-2 border-amber-400/60 pl-3 leading-relaxed text-zinc-400">{basics.distinction}</p>}
         </div></details>}
       </div>
