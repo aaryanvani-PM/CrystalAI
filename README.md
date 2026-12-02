@@ -1,97 +1,115 @@
 # CrystalAI
 
-**Turn a prompt into an editable interactive infographic for explaining a concept, comparing scenarios, or walking through a system.**
+**Turn a question into an interactive visual explanation: change inputs, inspect the result, and follow the mechanism.**
 
-The interface is branded **VisualizerAI**. This repository contains the React editor, three card renderers, an Express API, and optional server-side Gemini generation.
+The interface is branded **VisualizerAI**. This is a React/TypeScript prototype with an Express API and server-side Gemini generation.
 
-[Try the deployed prototype](https://visualizerai.ai.studio/) · [Card schema](src/types/infographic.ts) · [Generation API](server.ts)
+[Deployed prototype](https://visualizerai.ai.studio/) · [Card types](src/types/infographic.ts) · [Runtime validation](src/utils/infographicValidation.ts)
 
-**Status:** Portfolio prototype built in Google AI Studio. Samples and fallback templates are illustrative. Generated numbers and explanations need source checking before being presented as evidence.
+## Explanation workflow
 
-## The product question
+1. Enter a question. Every new explanation assumes a beginner with everyday basic knowledge; there is no level selector.
+2. Get **one interactive explanation** that combines the meaning, mechanism and one concrete example. There is no required overview/mechanism/example/exceptions bundle, section quota or repeated diagram.
+3. Use **Walk through example** to apply successive changes to the same visual. Short calculated observations accompany numeric changes; schematic examples follow the states already present in that model. Previous/next and replay work locally without another AI call.
+4. Change any actual control to explore freely. This clears the walkthrough's fixed caption while preserving the live visual, preventing a stale preset claim beside manually changed inputs. Extra caveats and explanation expand on demand.
+5. Edit or refine the explanation. Undo restores the previous document in this browser session. Older multi-view saves show only their main explanation by default; additional saved visuals remain available under a collapsed disclosure without generating anything.
+6. The explanation and prompt save on this device. Generated example context and model definitions survive refresh, JSON and share snapshots; walkthrough position and exploratory controls reset to saved defaults. Save failures are shown.
+7. Images/PDFs capture the displayed visual; JSON/share snapshots preserve the full document, including older archived views when present.
 
-How can a product manager turn a complex explanation into something a reader can explore? CrystalAI uses a structured card schema so generated content can be rendered, edited, and exported through a consistent interface.
+## What is implemented
 
-## Explore the workflow
-
-1. Open the default architecture sample or choose a card from the template gallery.
-2. Explore one of three card types: **scenario comparison** with switchable charts, **adjustable schedule** with a slider, or **pipeline walkthrough** with architecture steps.
-3. Open the live editor, change the title or displayed data, and inspect the result. The current card and prompt are saved in this browser.
-4. With Gemini configured, try: “Explain a support RAG pipeline with retrieval, generation, and human escalation. Label all numbers as illustrative.” Review generated labels and values.
-5. Export JSON to retain the structured content, or PNG/PDF for a presentation. Sharing creates a snapshot on the same server.
-
-## What is real and what is illustrative
-
-| Capability | Current behavior and limits |
+| Visual | Behavior |
 | --- | --- |
-| Gemini generation | The server calls Gemini and parses JSON into a card configuration. Model availability and quota determine success. |
-| Fallbacks | If all model attempts fail, a keyword-matched template is returned with synthetic figures. The response has no reliable live-versus-fallback flag; a successful-looking card is not proof of AI generation. |
-| Data provenance | Samples, fallback figures, and generated metrics are not verified measurements. There is no source retrieval, fact-checking, or real analytics dataset connection. Architecture names and scale figures in examples are illustrative. |
-| Interactive cards | Actual React renderers for `scenario-area`, `dynamic-slider-schedule`, and `stepper-pipeline`. Controls operate on supplied configuration; these are not validated domain simulations. |
-| Editing and saving | Current card/prompt persist in browser `localStorage`. Server project CRUD endpoints exist, but the main UI does not offer a complete server-project management flow. |
-| Share links | Snapshots saved to `.data/shares.json`, loaded via `?share=...` on the same host. No live collaboration, account-based access, or managed cloud storage. Anyone with the link can read the snapshot. |
-| PNG / PDF | Browser exports via html2canvas and jsPDF. PDF embeds a raster image; fidelity depends on browser/CSS support. |
-| SVG | HTML `foreignObject` wrapper, rather than a fully portable native-vector chart. |
-| React / HTML | Starter snippets with title, subtitle, and a card-type placeholder; they do not reproduce the full interactive renderer. React output assumes Tailwind styling. |
+| Compound-interest experiment | Rate, years, and starting-amount controls; calculated compound/simple interest curves, point inspection, and live totals. Annual compounding, no additional cash flows. |
+| Half-life experiment | Starting amount, half-life, and elapsed-time controls; locally calculated decay curve. Illustrative constant-half-life model, not a validated biological prediction. |
+| Proportional experiment | Input and coefficient controls with a line graph and selected output. Uses only output = input × coefficient under explicit assumptions. |
+| Ratio explorer | Adjustable part and whole, filled share bar, 100-square grid, exact percentage and remainder; no invented downstream scores. |
+| Event timeline | Click individual status tiles to change a timeline; actual counts and share bar update. Useful across payment history, attendance, repeated observations and other event records. |
+| Schematic states | Stable domain objects, symbolic quantities, changing object states and active/blocked connections. Compare conditions or scrub a real temporal sequence; symbol counts are explicitly illustrative (larger counts use a visible multiplier). |
+| Legacy scenario experiment | Existing text-based scenario cards remain readable, but new generation does not use this format. |
+| District experiment | Move a hypothetical boundary while preserving total population and one seat per district; representation per person is computed on a shared scale. |
+| Generic flow | Six shapes: linear, cycle, branch, hierarchy, cause/effect, timeline; labeled arrows, guided steps, reasons, and optional exceptions. |
+| Software pipeline | Component connections and a guided architecture walkthrough. |
+| Scenario comparison | Supplied data, explicit optional units/axis labels, signed values, and one shared scale across scenarios. Lines connect the actual points without spline overshoot. Unspecified units are labeled rather than assumed to be percentages. |
+| Legacy allocation example | A transparent slot allocation explorer: distribute additional supplied values across slots and show exact column sums. No predicted physiology, domain performance, or claimed optimum. New AI generation does not produce these legacy simulations. |
+
+All bundled samples and templates remain loadable. Generated cards receive stricter text and structural checks than legacy saved examples.
+
+The AI chooses a structured experiment from this bounded library; the browser renders controls and computes numeric results. It never executes AI-generated code or arbitrary formulas. Compound-interest questions require the compound model; electoral-boundary questions require the population model. Unsupported quantitative relationships use schematic objects and changing states rather than fabricated formulas. These are reusable representations across subjects, not topic-specific templates. Legacy district visuals are adapted into the main exploration panel without regeneration.
+
+Generated model defaults persist in saved lessons, JSON, and share snapshots. Control positions, walkthrough position and graph-point inspection are exploratory UI state and reset to those defaults on refresh; PNG/PDF capture the current visible experiment. Cached views retain their own experiment definitions. Refining a view can replace its experiment.
+
+## Trust and generation behavior
+
+- AI-written explanations, assumptions, and chosen parameters are **unverified**. Numeric experiments evaluate the stated formulas locally; their inputs and model assumptions remain illustrative. There is no retrieval, source verification, measured analytics connection, or validated domain simulation.
+- The initial request produces one interactive card with a concise definition, explanation, assumptions and a required concrete example setup (`exploration.example`). The same visual teaches the idea and mechanism through that example. New generation rejects multiple-view bundles and text-only scenarios; exceptions are included only as meaningful caveats, not a mandatory section.
+- The provider receives a compact outer JSON schema, with model parameters encoded as JSON data in a string. The server decodes and validates the selected discriminated model before rendering or persistence. This does not execute code or relax model bounds.
+- The browser derives walkthrough presets from supported model controls, keeping shared actors, units, totals and assumptions. It does not generate a second diagram or a domain prediction. Compound interest inspects years on the same curve; ratios change part then total; event timelines change actual tiles; district examples move a boundary; schematic examples follow existing model states. Adjacent no-op checkpoints are omitted.
+- The API validates requests and every completed response, including card/configuration matching, unique IDs, node references, chart lengths, annotation indices, finite numeric values, and slider ranges.
+- New generated views must include a validated exploration; static-flow-only candidates are rejected. Generated flows must include connected nodes, explicitly labeled relationships, guided steps, and reasons. They are rejected rather than silently truncated into an incomplete diagram.
+- Text budget violations receive at most one shortening request per candidate. Repairs can change only the fields originally identified as over budget; the result is validated again.
+- Generation tries configured models in sequence with a 20-second timeout per call, a 50-second total deadline, and an 8-second bounded text repair. There is a targeted compatibility retry for rejected schema constraints. The browser bounds a request at 60 seconds and does not automatically repeat generation POSTs.
+- If all attempts fail, the API returns a categorized error. There is **no keyword-template fallback masquerading as generation**. Missing configuration, quota limits, timeouts, unavailable models, and invalid generated output have separate messages.
+- Loading UI indicates that work is pending; it does not invent completion percentages.
+- Beginner introductions define the core term before discussing its mechanism. Definitions and example frames have enforced length limits. Bill/policy prompts instruct the model to distinguish the general concept from a specific proposal and acknowledge missing bill text; this is a generation constraint, not legal source verification.
+- Chart-derived callouts report observed values and changes. They do not infer an optimum, capacity ceiling, or a cause from a numerical pattern.
+
+## Run locally
+
+Use Node.js 24 and npm. Dependencies use the committed npm lockfile; the unused direct esbuild dependency that conflicted with Vite was removed.
+
+```bash
+npm ci
+npm run dev
+```
+
+Open `http://localhost:3000`. Samples, editing, saving, and sharing work without an AI key. Live generation requires `GEMINI_API_KEY` in `.env` or the deployment environment. Use `.env.example` as a starting point.
+
+`GEMINI_MODELS` optionally sets a comma-separated list of model IDs in failover order. The defaults use `gemini-3.5-flash-lite`, then `gemini-3.8-flash`. Both require model availability and quota in the deploying account. Never put API keys into frontend variables or commits.
+
+```bash
+npm test        # Unit and local HTTP integration tests; no AI credentials or paid calls
+npm run lint    # TypeScript check
+npm run build   # Production frontend build
+NODE_ENV=production npm start
+```
+
+`npm run preview` serves frontend assets only. The full Express server is needed for generation and share APIs.
 
 ## Architecture
 
 ```mermaid
-flowchart TD
-    P[Prompt or refinement] --> U[React editor]
-    U --> A[Express generation endpoint]
-    A --> G[Gemini model attempts]
-    G -->|Parsed JSON| C[Card configuration]
-    G -->|All attempts fail| F[Keyword-matched template]
-    F --> C
-    C --> R[Three React card renderers]
-    R --> U
-    U <--> L[Browser localStorage]
-    U --> E[Browser exports]
-    U --> S[Share API]
-    S --> J[Local JSON file]
-    J --> V[Shared snapshot on same host]
+flowchart LR
+    Q[Question] --> UI[React workspace]
+    UI --> API[Express generation API]
+    API --> AI[Gemini structured explanation]
+    AI --> V[Runtime validation and conditional text repair]
+    V --> R[Deterministic React renderers]
+    R --> UI
+    UI <--> L[Browser local storage]
+    UI --> S[Share snapshot API]
+    S --> F[Local JSON storage]
+    UI --> E[Exports loaded on demand]
 ```
 
-**Stack:** React, TypeScript, Vite, Tailwind CSS, Express, `@google/genai`, html2canvas, and jsPDF. Generated JSON receives lightweight parsing/normalization, rather than comprehensive schema validation.
+Generation accepts `{ prompt }`, or `{ currentData, editInstruction }`, and returns a standalone interactive explanation. No new `lesson` bundle is created. For compatibility with saved older views, `{ currentData, sceneId }` can refine one using `editInstruction`; the UI no longer creates missing role-based views on navigation. Accepted legacy audience fields are ignored: new explanations always use accessible beginner language. Older audience and cached-view metadata remain loadable.
 
-| Endpoint | Purpose |
-| --- | --- |
-| `POST /api/infographic/generate` | Generate with `{ prompt }` or refine with `{ currentData, editInstruction }`. |
-| `GET /api/projects` | Read projects from the local server file. |
-| `POST /api/projects` | Create or update using `{ project }`. |
-| `DELETE /api/projects/:id` | Remove a project. |
-| `POST /api/share` | Save `{ data }` as a share snapshot. |
-| `GET /api/share/:shareId` | Retrieve a snapshot. |
+`POST /api/infographic/explore` accepts `{ currentData }` and returns only a validated exploration. It uses a 40-second server deadline and up to 18 seconds per configured model, without automatic client retries. The browser attaches the result to the selected view only if the lesson has not changed. `exploration` is optional when loading legacy content and required for newly generated overviews and deeper views. Its discriminated model union enforces finite numeric ranges, valid part/whole relationships, bounded event lists, stable scene objects and connections, visible state changes, and supported model types. Numeric curves include zero, use one shared domain for their comparison series, and remain inspectable with pointer or keyboard. Interactive-only documents require an exploration instead of a flow configuration. For interest, a linked year scrubber and chart inspection expose opening balance → interest this year → closing balance, including how much interest comes from prior interest. An optional prediction challenge asks readers to anticipate a rate change and checks the result using the calculated gap. Formula invariants supply the visible takeaway so changing controls cannot leave a stale fixed-balance claim beside the graph; original prose remains under original-example details.
 
-## Run locally
+`POST /api/infographic/basics` accepts `{ currentData }` and returns only a validated `ConceptBasics` object. The browser attaches it to the selected visual with a stale-document guard; existing views remain intact. This uses a separate small response schema, a 28-second server deadline, and up to 12 seconds per configured model without automatic client retries. `basics` is optional when loading older documents and required for newly generated overviews. It survives persistence, JSON export, and lesson sharing.
 
-Checked with Node.js 24 and npm 11. A plain npm install currently hits a Vite/esbuild peer conflict; the temporary workaround below preserves the dependency files. TypeScript and the frontend build passed with it.
+## Validation coverage
 
-```bash
-git clone https://github.com/aaryanvani-PM/CrystalAI.git
-cd CrystalAI
-npm install --legacy-peer-deps --package-lock=false
-npm run dev
-```
+Tests cover bundled-content compatibility, malformed cards, duplicate/missing references, chart data lengths and nonfinite values, generation budgets, signed/small chart scales, transparent allocation math, cautious annotations, saved-content recovery, and save failures. Local HTTP tests inject simulated provider responses to exercise success, model failover, invalid output, missing configuration, quota errors, and timeouts. Tests also cover legacy lesson upgrades, view identity and references, independent view refinement, one-explanation generation, integrated example metadata, walkthrough model invariants and boundary movement from balanced starting states, constrained scene prompts, full-lesson share snapshots, and cached-view persistence. They do not establish live model quality or availability.
 
-Open `http://localhost:3000` to explore the samples. For live generation, copy `.env.example` to `.env`, replace `MY_GEMINI_API_KEY` with your key, and restart. Live calls use your provider quota.
+Manual browser checks should include desktop and mobile reading, next/previous steps, relationship disclosure, edit/refresh recovery, cleared-workspace recovery, and missing-key behavior. Visual quality and comprehension still need a broader prompt benchmark with real model responses.
 
-The server creates `.data/` for project/share files. Keep `.env` and `.data/` out of commits; `.data/` is not currently covered by the ignore rules. Use sample content when exploring share links.
+## Prototype boundaries
 
-The Gemini client is constructed at startup and logs missing-key warnings when no key is set. In the checked setup, the sample UI still starts and generation falls back to templates. There is no explicit offline-mode flag. For a **frontend-only sample preview**, use `npx vite --port 3000`; generation and sharing APIs will be unavailable.
+- Project/share APIs use local JSON files and synchronous I/O. They have no authentication, per-user isolation, managed storage, or rate limiting. Do not deploy them with private data or expose unprotected project management APIs in a public service.
+- Share links are bearer links: anyone holding a link can view its snapshot. They have no expiry or revocation UI. Storage can diverge across replicas or disappear on ephemeral disks. `.data/` and `.env` are ignored by Git.
+- Undo is session-only; it is not durable revision history. AI refinement regenerates a full document and can still change unrelated content despite the preservation instruction.
+- PNG/PDF capture the currently displayed view. PDF embeds a raster image. SVG uses an HTML `foreignObject` wrapper and is not a portable native-vector export. React/HTML exports remain starter placeholders, not complete interactive reproductions.
+- The library supports compound interest, constant-half-life decay, proportional relationships, district representation, ratios, event timelines and schematic states. This is a bounded visual language, not an arbitrary-domain numerical simulator. The generator chooses one model and a concrete example for each question; the walkthrough uses supported controls. Broader custom illustrations, source retrieval, provenance and comprehension evaluation remain future work. Existing separate process diagrams stay collapsed when an experiment is present. Old multi-view documents remain compatible and their extra visuals are tucked away rather than repeated on the main page.
 
-```bash
-npm run lint    # TypeScript check
-npm run build   # Frontend bundle
-```
-
-`npm run preview` serves frontend assets only. For the built full app, use `NODE_ENV=production npx tsx server.ts` after building, consistent with the development runner. The existing `npm start` uses `node server.ts` and depends on Node's TypeScript/module support.
-
-## Prototype boundaries and next steps
-
-The server uses local JSON files, synchronous writes, minimal validation, and no authentication, per-user isolation, or generation rate limit. Public deployment needs those controls and persistent storage; multiple replicas or ephemeral disks can lose or diverge share data.
-
-Next work: repair the dependency manifest/lockfile, label fallback output, distinguish sourced data from generated examples, validate the card schema, and test export fidelity across browsers. No generation-speed, accuracy, adoption, or time-saved benchmark is claimed.
-
-Start with [`server.ts`](server.ts), [card renderers](src/components/cards), [`storage.ts`](src/utils/storage.ts), [`exportHelpers.ts`](src/utils/exportHelpers.ts), and [`codeGenerators.ts`](src/utils/codeGenerators.ts).
+No generation accuracy, learning improvement, or speed benchmark is claimed.

@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { MinimalInfographicData } from '../types/infographic';
-import { ScenarioAreaCard } from './cards/ScenarioAreaCard';
-import { DynamicSliderScheduleCard } from './cards/DynamicSliderScheduleCard';
-import { PipelineStepperCard } from './cards/PipelineStepperCard';
-import { FlowDiagramCard } from './cards/FlowDiagramCard';
+import { OptionalMechanism } from './OptionalMechanism';
+import { ConceptBasics } from './ConceptBasics';
+import { ExplorationPanel } from './ExplorationPanel';
+import { getExploration, modelInsight } from '../utils/exploration';
 import {
   Sliders,
   Share2,
@@ -19,20 +19,28 @@ import {
 
 interface Props {
   data: MinimalInfographicData;
+  saveStatus?: 'saving' | 'saved' | 'error';
+  onUndo?: () => void;
   domainInfo?: { emoji: string; category: string };
   onOpenEditor?: () => void;
   onOpenShare?: () => void;
   onOpenExport?: () => void;
   onReset?: () => void;
+  onExplainBasics?: (signal: AbortSignal) => Promise<void>;
+  onAddExploration?: (signal: AbortSignal) => Promise<void>;
 }
 
 export const InfographicCanvas: React.FC<Props> = ({
   data,
+  saveStatus = 'saving',
+  onUndo,
   domainInfo,
   onOpenEditor,
   onOpenShare,
   onOpenExport,
   onReset,
+  onExplainBasics,
+  onAddExploration,
 }) => {
   const [zoom, setZoom] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -103,7 +111,7 @@ export const InfographicCanvas: React.FC<Props> = ({
         >
           {/* Zoom Controls */}
           <div
-            className="flex items-center gap-1 bg-[#161619] border border-zinc-800 rounded-xl px-1.5 py-1 text-xs text-zinc-300 shadow-xs"
+            className="hidden sm:flex items-center gap-1 bg-[#161619] border border-zinc-800 rounded-xl px-1.5 py-1 text-xs text-zinc-300 shadow-xs"
             title="Adjust canvas zoom level"
           >
             <button
@@ -138,7 +146,7 @@ export const InfographicCanvas: React.FC<Props> = ({
           <button
             type="button"
             onClick={() => setIsFullscreen(true)}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-zinc-800 bg-[#161619] hover:bg-zinc-800 text-zinc-300 hover:text-white text-xs font-medium transition-colors cursor-pointer shadow-xs"
+            className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-zinc-800 bg-[#161619] hover:bg-zinc-800 text-zinc-300 hover:text-white text-xs font-medium transition-colors cursor-pointer shadow-xs"
             title="Maximize to Fullscreen Theater Mode"
           >
             <Maximize2 className="w-3.5 h-3.5 text-zinc-400" />
@@ -151,9 +159,10 @@ export const InfographicCanvas: React.FC<Props> = ({
             title="Your work is automatically saved in browser local storage and preserved on page refresh"
           >
             <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0" />
-            <span>Saved</span>
+            <span>{saveStatus === 'saved' ? 'Saved on this device' : saveStatus === 'error' ? 'Could not save' : 'Saving…'}</span>
           </div>
 
+          {onUndo && <button type="button" onClick={onUndo} className="px-3 py-1.5 text-xs rounded-xl border border-zinc-700 hover:bg-zinc-800">Undo</button>}
           {/* Reset button */}
           {onReset && (
             <button
@@ -207,28 +216,29 @@ export const InfographicCanvas: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* Dynamic Card Archetype */}
-      {data.cardType === 'flow' && (
-        <FlowDiagramCard data={data} isFullscreen={isFullscreen} />
-      )}
-      {data.cardType === 'scenario-area' && <ScenarioAreaCard data={data} />}
-      {data.cardType === 'dynamic-slider-schedule' && (
-        <DynamicSliderScheduleCard data={data} />
-      )}
-      {data.cardType === 'stepper-pipeline' && (
-        <PipelineStepperCard data={data} />
-      )}
+      <div className="flex flex-col gap-3">
+        <p className="text-xs text-amber-200/80">
+          {data.generationInfo?.origin === 'ai' ? 'AI-generated lesson' : 'Example lesson'} · Illustrative inputs; review AI-written claims.
+        </p>
+        <ConceptBasics basics={data.basics} onGenerate={onExplainBasics} />
+        <ExplorationPanel data={data} onGenerate={onAddExploration} />
+        {data.explanation && (
+          <details aria-label="Explanation overview" className="rounded-xl border border-zinc-800 p-3 space-y-3">
+            <summary className="cursor-pointer text-sm text-amber-200/80">Why this happens · key insight</summary>
 
-      {/* Fallback for legacy or unspecified card types */}
-      {data.cardType !== 'flow' &&
-        data.cardType !== 'scenario-area' &&
-        data.cardType !== 'dynamic-slider-schedule' &&
-        data.cardType !== 'stepper-pipeline' &&
-        (data.flowConfig ? (
-          <FlowDiagramCard data={data} isFullscreen={isFullscreen} />
-        ) : (
-          <ScenarioAreaCard data={data} />
-        ))}
+            <p className="text-base leading-relaxed text-zinc-100">{modelInsight(getExploration(data)) || data.explanation.takeaway}</p>
+            <details className="text-sm text-zinc-400">
+                <summary className="cursor-pointer text-amber-200/80">Learning goal, original example & assumptions</summary>
+                <p className="mt-3 leading-relaxed">{data.explanation.learningGoal}</p>
+                {modelInsight(getExploration(data)) && <p className="mt-2 leading-relaxed">Original takeaway: {data.explanation.takeaway}</p>}
+                {data.explanation.example && <p className="mt-3 leading-relaxed">{data.explanation.example}</p>}
+                {data.explanation.assumptions.length > 0 && <ul className="mt-2 list-disc pl-5 space-y-1">{data.explanation.assumptions.map((a, i) => <li key={i}>{a}</li>)}</ul>}
+              </details>
+          </details>
+        )}
+      </div>
+
+      <OptionalMechanism data={data} isFullscreen={isFullscreen} />
     </div>
   );
 

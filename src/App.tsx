@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { MinimalInfographicData } from './types/infographic';
+import { type MinimalInfographicData } from './types/infographic';
 import { SAMPLE_INFOGRAPHICS } from './data/sampleInfographics';
 import { PromptBar, BlueprintCarousel } from './components/PromptBar';
+import { useLesson } from './hooks/useLesson';
+import { SCENE_LABELS } from './utils/lesson';
 import { InfographicCanvas } from './components/InfographicCanvas';
 import { SynthesisLoadingState } from './components/SynthesisLoadingState';
 import { EmptyCanvasNudge } from './components/EmptyCanvasNudge';
 import { LiveEditorDrawer } from './components/LiveEditorDrawer';
-import { ExportModal } from './components/ExportModal';
+const LazyExportModal = React.lazy(() => import('./components/ExportModal').then(m => ({ default: m.ExportModal })));
 import { ShareModal } from './components/ShareModal';
 import { TemplateGallery } from './components/TemplateGallery';
 import { OnboardingWalkthrough } from './components/OnboardingWalkthrough';
@@ -22,8 +24,10 @@ import {
   persistInfographic,
   loadPersistedPrompt,
   persistPrompt,
-  clearPersistedInfographic,
+  persistEmptyWorkspace,
+  hasPersistedData,
 } from './utils/storage';
+import { parseInfographic } from './utils/infographicValidation';
 import { postJsonWithRetry } from './utils/api';
 
 const DEFAULT_EVERYDAY_SAMPLE_INDEX = 21; // "How does a mortgage work?"
@@ -31,13 +35,30 @@ const DEFAULT_EVERYDAY_SAMPLE_INDEX = 21; // "How does a mortgage work?"
 export default function App() {
   // Start with a live everyday diagram visible on first load at 1440×900 and 390×844
   const [data, setData] = useState<MinimalInfographicData | null>(
-    () => SAMPLE_INFOGRAPHICS[DEFAULT_EVERYDAY_SAMPLE_INDEX] || SAMPLE_INFOGRAPHICS[0]
+    () => { const initial = hasPersistedData() ? loadPersistedInfographic() : SAMPLE_INFOGRAPHICS[DEFAULT_EVERYDAY_SAMPLE_INDEX] || SAMPLE_INFOGRAPHICS[0]; return initial; }
   );
   const [isLoading, setIsLoading] = useState(false);
   const [isAiRefining, setIsAiRefining] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [currentPrompt, setCurrentPrompt] = useState<string>('');
+  const [currentPrompt, setCurrentPrompt] = useState<string>(() => loadPersistedPrompt() || '');
+
+  const [saveStatus, setSaveStatus] = useState<'saving' | 'saved' | 'error'>('saving');
+  const [history, setHistory] = useState<MinimalInfographicData[]>([]);
+
+  const updateData = (next: MinimalInfographicData) => {
+    if (data) setHistory(previous => [...previous.slice(-19), data]);
+    setData(next);
+  };
+  const lesson = useLesson(data, updateData);
+  const undo = () => {
+    const previous = history[history.length - 1];
+    if (!previous) return;
+    lesson.reset();
+    setData(previous);
+    setCurrentPrompt(previous.originalPrompt || '');
+    setHistory(history.slice(0, -1));
+  };
 
   // Modal / Drawer states
   const [isEditorOpen, setIsEditorOpen] = useState(false);
@@ -82,17 +103,20 @@ export default function App() {
   };
 
   const handleOpenEvalResultInWorkspace = (evalData: MinimalInfographicData, prompt: string) => {
-    setData(evalData);
+    lesson.replaceDocument(evalData);
     setCurrentPrompt(prompt);
     closeEvalPage();
     showToast(`Loaded "${evalData.title}" into workspace`);
     scrollToCanvas();
   };
 
-  // Clear any stale local storage persisted prompt or infographic on load
   useEffect(() => {
-    clearPersistedInfographic();
-  }, []);
+    if (!data) return;
+    setSaveStatus('saving');
+    setSaveStatus(persistInfographic(data) ? 'saved' : 'error');
+  }, [data]);
+
+  useEffect(() => { persistPrompt(currentPrompt); }, [currentPrompt]);
 
   // Check URL query parameters for ?share=share_xyz on load
   useEffect(() => {
@@ -107,20 +131,19 @@ export default function App() {
     try {
       setIsLoading(true);
       const res = await fetch(`/api/share/${shareId}`);
-      if (res.ok) {
-        const shared = await res.json();
-        setData(shared);
-        showToast('Loaded shared infographic');
-      }
+      if (!res.ok) throw new Error('This share link is unavailable. Your current visual has been kept.');
+      const shared = parseInfographic(await res.json());
+      lesson.replaceDocument(shared);
+      setCurrentPrompt(shared.originalPrompt || '');
+      showToast('Loaded shared infographic');
     } catch (err) {
-      console.error('Failed to load shared infographic:', err);
+      setErrorMessage(err instanceof Error ? err.message : 'This shared visual could not be opened.');
     } finally {
       setIsLoading(false);
     }
   };
 
   const canvasViewportRef = useRef<HTMLDivElement>(null);
-
   const scrollToCanvas = () => {
     setTimeout(() => {
       canvasViewportRef.current?.scrollIntoView({
@@ -145,9 +168,10 @@ export default function App() {
 
       const generated = await postJsonWithRetry<MinimalInfographicData>(
         '/api/infographic/generate',
-        { prompt }
+        { prompt },
+        1
       );
-      setData(generated);
+      lesson.replaceDocument(parseInfographic(generated));
       showToast('Infographic generated!');
     } catch (err: any) {
       console.error('Generation error:', err);
@@ -163,14 +187,7 @@ export default function App() {
       setIsAiRefining(true);
       setErrorMessage(null);
 
-      const refined = await postJsonWithRetry<MinimalInfographicData>(
-        '/api/infographic/generate',
-        {
-          currentData: data,
-          editInstruction,
-        }
-      );
-      setData(refined);
+      await lesson.refine(editInstruction);
       showToast('Refinement applied!');
     } catch (err: any) {
       console.error('AI refinement error:', err);
@@ -233,17 +250,22 @@ export default function App() {
       textLower.includes('vaccine') ||
       textLower.includes('immunit') ||
       textLower.includes('biology') ||
-      textLower.includes('energy')
+      textLower.includes('energy') ||
+      textLower.includes('rain') ||
+      textLower.includes('weather') ||
+      textLower.includes('atmosphere') ||
+      textLower.includes('photosynthesis')
     ) {
       return { emoji: '🔬', category: 'Science' };
     }
-    return { emoji: '💻', category: 'Tech' };
+    if (/software|architecture|database|backend|microservice|api|computer|network|wi-fi/.test(textLower)) return { emoji: '💻', category: 'Tech' };
+    return { emoji: '✦', category: 'General' };
   }, [data]);
 
   const handleSelectSample = (index: number) => {
     const sample = SAMPLE_INFOGRAPHICS[index];
     if (sample) {
-      setData(sample);
+      lesson.replaceDocument(sample);
       if (sample.originalPrompt) {
         setCurrentPrompt(sample.originalPrompt);
       }
@@ -253,7 +275,7 @@ export default function App() {
   };
 
   const handleSelectTemplate = (template: TemplateItem) => {
-    setData(template.data);
+    lesson.replaceDocument(template.data);
     setCurrentPrompt(template.starterPrompt);
     setIsTemplateGalleryOpen(false);
     showToast(`Loaded template: ${template.title}`);
@@ -261,8 +283,10 @@ export default function App() {
   };
 
   const handleResetToDefault = () => {
-    clearPersistedInfographic();
+    lesson.reset();
+    setSaveStatus(persistEmptyWorkspace() ? 'saved' : 'error');
     setData(null);
+    setHistory([]);
     setCurrentPrompt('');
     showToast('Canvas cleared. Pick any blueprint to start!');
     scrollToCanvas();
@@ -307,11 +331,12 @@ export default function App() {
         {/* Compact Top Bar, 1-Line Hero, Prompt Bar & Instant Example Chips */}
         <PromptBar
           onGenerate={handleGenerate}
-          isLoading={isLoading}
+          isLoading={isLoading || isAiRefining}
           onOpenTemplates={() => setIsTemplateGalleryOpen(true)}
           onStartTour={() => setIsTourOpen(true)}
           onOpenEval={IS_DEV ? openEvalPage : undefined}
           currentPrompt={currentPrompt}
+          compact={data?.generationInfo?.origin === 'ai'}
         />
 
         {/* Primary Canvas (Visible Above the Fold at 1440×900 and 390×844) */}
@@ -320,15 +345,22 @@ export default function App() {
             <div className="w-full flex justify-center">
               <SynthesisLoadingState promptText={currentPrompt} />
             </div>
-          ) : data ? (
+          ) : data && lesson.document ? (
+            <>
+            {data.lesson?.scenes.some(scene => scene.content) && <details className="mb-3 rounded-xl border border-zinc-800 p-3 text-xs text-zinc-500" aria-label="Saved additional visuals">
+              <summary className="cursor-pointer">Saved additional visuals</summary>
+              <div className="mt-3 flex flex-wrap gap-2"><button type="button" onClick={() => lesson.activateScene('overview')} className="rounded-lg border border-zinc-700 px-3 py-2 text-zinc-300">Main explanation</button>{data.lesson.scenes.filter(scene => scene.content).map(scene => <button key={scene.id} type="button" disabled={isAiRefining} onClick={() => lesson.activateScene(scene.id)} className="rounded-lg border border-zinc-700 px-3 py-2 text-zinc-400">{scene.content?.title || SCENE_LABELS[scene.id]}</button>)}</div>
+            </details>}
+            {lesson.selectedId !== 'overview' && <button type="button" onClick={() => lesson.activateScene('overview')} className="mb-3 text-sm text-blue-300">← Back to the main explanation</button>}
             <InfographicCanvas
-              data={data}
-              domainInfo={currentDomainInfo}
-              onOpenEditor={() => setIsEditorOpen(true)}
-              onOpenShare={() => setIsShareOpen(true)}
-              onOpenExport={() => setIsExportOpen(true)}
+              key={lesson.displayedData?.id || data.id} data={lesson.displayedData || data} saveStatus={saveStatus}
+              onUndo={history.length ? undo : undefined} domainInfo={currentDomainInfo}
+              onOpenEditor={() => setIsEditorOpen(true)} onOpenShare={() => setIsShareOpen(true)} onOpenExport={() => setIsExportOpen(true)}
               onReset={handleResetToDefault}
+              onExplainBasics={isAiRefining ? undefined : lesson.explainBasics}
+              onAddExploration={isAiRefining ? undefined : lesson.addExploration}
             />
+            </>
           ) : (
             <EmptyCanvasNudge
               onSelectSample={handleSelectSample}
@@ -353,12 +385,13 @@ export default function App() {
       />
 
       {/* Slide-over Live Editor Drawer */}
-      {data && (
+      {data && lesson.displayedData && (
         <LiveEditorDrawer
           isOpen={isEditorOpen}
           onClose={() => setIsEditorOpen(false)}
-          data={data}
-          onChange={(updated) => setData(updated)}
+          data={lesson.displayedData}
+          saveStatus={saveStatus}
+          onChange={lesson.updateCurrentView}
           onAiRefine={handleAiRefine}
           isAiRefining={isAiRefining}
           onReset={handleResetToDefault}
@@ -366,12 +399,14 @@ export default function App() {
       )}
 
       {/* Export Modal (PNG, SVG, Code, JSON) */}
-      {data && (
-        <ExportModal
+      {data && isExportOpen && (
+        <React.Suspense fallback={<div role="status" className="fixed bottom-4 right-4 rounded-xl bg-zinc-900 p-4 text-sm">Preparing export…</div>}>
+        <LazyExportModal
           isOpen={isExportOpen}
           onClose={() => setIsExportOpen(false)}
           data={data}
         />
+        </React.Suspense>
       )}
 
       {/* Share Modal */}

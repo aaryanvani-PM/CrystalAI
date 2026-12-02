@@ -3,6 +3,9 @@
  * server validation/repair, and UI rendering (never truncated with "…").
  */
 export const TEXT_BUDGET = {
+  basicTerm: 48,
+  basicMeaning: 240,
+  basicExample: 180,
   title: 60,
   subtitle: 90,
   nodeLabel: 24,
@@ -10,14 +13,15 @@ export const TEXT_BUDGET = {
   nodeMetric: 18,
   edgeLabel: 16,
   stepShortName: 14,
-  stepDescription: 140,
-  whyText: 100,
+  stepDescription: 280,
+  whyText: 240,
   maxNodes: 7,
   maxSteps: 7,
   maxChipsPerNode: 3,
 } as const;
 
 export type InfographicCardType =
+  | 'interactive'
   | 'flow'
   | 'stepper-pipeline'
   | 'scenario-area'
@@ -57,7 +61,7 @@ export interface FlowStep {
   stepNumber: number;
   /** Short tab label for step switcher (required, ≤ 14 chars). */
   shortName: string;
-  /** Concise one-sentence step explanation (≤ 140 chars). */
+  /** Concise one-sentence step explanation (≤ 280 chars). */
   description: string;
   /** Node IDs highlighted during this step. */
   activeNodeIds: string[];
@@ -90,7 +94,7 @@ export interface ChartAnnotation {
   label: string; // ≤ 32 chars
   tag?: string; // e.g. "ANOMALY", "CROSSOVER", "PEAK SURGE", "EQUILIBRIUM"
   type?: AnnotationType;
-  /** Why this point matters (≤ 100 chars). */
+  /** Why this point matters (≤ 240 chars). */
   explanation: string;
   seriesIndex?: number;
   metricDelta?: string; // e.g. "Fat 58% > Glycogen 42%", "+46 GWh surplus"
@@ -111,6 +115,9 @@ export interface ScenarioOption {
   label: string;
   metrics: MetricCardItem[];
   chartData: {
+    unit?: string;
+    xLabel?: string;
+    yLabel?: string;
     labels: string[];
     series: Array<{
       name: string;
@@ -122,7 +129,7 @@ export interface ScenarioOption {
   };
   insightHighlight?: {
     title: string;
-    /** Concise "why" takeaway (≤ 100 chars). */
+    /** Concise "why" takeaway (≤ 240 chars). */
     text: string;
   };
 }
@@ -206,7 +213,7 @@ export interface PipelineStep {
   /** Step heading (≤ 60 chars). */
   stepTitle: string;
   tag: string;
-  /** Concise one-sentence step description (≤ 140 chars). */
+  /** Concise one-sentence step description (≤ 280 chars). */
   description: string;
   activeNodeId?: string;
   activeNodeIds?: string[];
@@ -243,7 +250,7 @@ export interface MinimalInfographicData {
   // 3. Generic Visual Flow (default for general concepts; auto-layout by concept shape)
   flowConfig?: FlowConfig;
 
-  // 4. Pipeline Stepper / Software Architecture Flow (max 6 nodes, max 6 steps)
+  // 4. Pipeline Stepper / Software Architecture Flow (max 7 nodes, max 7 steps)
   pipelineConfig?: {
     nodes: PipelineNode[];
     steps: PipelineStep[];
@@ -255,6 +262,9 @@ export interface MinimalInfographicData {
   // Static / Fallback Chart & Metrics
   metrics?: MetricCardItem[];
   chartData?: {
+    unit?: string;
+    xLabel?: string;
+    yLabel?: string;
     labels: string[];
     series: Array<{
       name: string;
@@ -270,10 +280,24 @@ export interface MinimalInfographicData {
   // Bottom Insight Banner
   insightHighlight?: {
     title: string;
-    /** Concise "why" takeaway (≤ 100 chars). */
+    /** Concise "why" takeaway (≤ 240 chars). */
     text: string;
   };
 
+  basics?: ConceptBasics;
+  exploration?: InteractiveExploration;
+  explanation?: {
+    learningGoal: string;
+    takeaway: string;
+    assumptions: string[];
+    example?: string;
+  };
+  generationInfo?: {
+    origin: 'ai' | 'sample';
+    numbers: 'illustrative' | 'user-provided';
+    model?: string;
+  };
+  lesson?: VisualLesson;
   originalPrompt?: string;
   createdAt: number;
   updatedAt: number;
@@ -284,4 +308,75 @@ export interface CloudProject {
   name: string;
   updatedAt: number;
   data: MinimalInfographicData;
+}
+
+
+export const LESSON_SCENE_IDS = ['overview', 'mechanism', 'example', 'exceptions'] as const;
+export type LessonSceneId = typeof LESSON_SCENE_IDS[number];
+export type ReaderLevel = 'beginner' | 'intermediate' | 'advanced';
+/** Prerequisites come before the mechanism; the small example is illustrative. */
+export interface ConceptBasics {
+  term: string;
+  meaning: string;
+  terms: Array<{ term: string; meaning: string }>;
+  miniExample: { before: string; change: string; after: string };
+  distinction?: string;
+  visual?: RepresentationVisual;
+}
+/** A hypothetical two-district illustration with one representative each. */
+export interface RepresentationVisual {
+  kind: 'representation';
+  districts: [{ name: string; population: number }, { name: string; population: number }];
+}
+export interface CompoundInterestModel {
+  kind: 'compound-interest'; principal: number; annualRate: number; years: number; currency: 'USD' | 'INR' | 'EUR' | 'GBP';
+}
+export interface DecayModel {
+  kind: 'decay'; initial: number; halfLife: number; duration: number; amountLabel: string; amountUnit: string; timeUnit: string;
+}
+export interface ProportionalModel {
+  kind: 'proportional'; input: number; maxInput: number; coefficient: number;
+  inputLabel: string; inputUnit: string; coefficientLabel: string; coefficientUnit: string; outputLabel: string; outputUnit: string;
+}
+export interface ScenarioModel {
+  kind: 'scenarios'; choiceLabel: string;
+  options: Array<{ id: string; label: string; condition: string; mechanism: string; outcome: string; signal: 'growth' | 'blocked' | 'steady' | 'decline' | 'change' }>;
+}
+/** Exact part/whole arithmetic, without predicting a downstream score. */
+export interface RatioModel {
+  kind: 'ratio'; part: number; whole: number; maxWhole: number;
+  partLabel: string; wholeLabel: string; remainderLabel: string; unit: string;
+}
+/** Clickable illustrative observations, not a model of their downstream effects. */
+export interface EventsModel {
+  kind: 'events'; itemLabel: string; positiveLabel: string; negativeLabel: string;
+  events: Array<{ label: string; positive: boolean }>;
+}
+export const SCENE_ICONS = ['person', 'money', 'document', 'building', 'sun', 'leaf', 'water', 'energy', 'particle', 'server', 'shield', 'clock', 'box', 'heart', 'globe', 'phone', 'smartphone', 'router', 'radio', 'wave', 'antenna', 'computer', 'chip', 'cloud', 'brain', 'beaker', 'molecule', 'atom', 'air', 'card', 'battery', 'car', 'factory', 'balance', 'book'] as const;
+export interface StatesModel {
+  kind: 'states'; mode: 'sequence' | 'comparison'; controlLabel: string;
+  objects: Array<{ id: string; label: string; icon: string }>;
+  states: Array<{ id: string; label: string; caption: string;
+    objects: Array<{ id: string; status: 'active' | 'inactive' | 'blocked' | 'changed'; count: number; note: string }>;
+    connections: Array<{ from: string; to: string; label: string; active: boolean }>;
+  }>;
+}
+export interface InteractiveExploration {
+  title: string; question: string; assumptions: string[];
+  example?: { title: string; context: string };
+  model: RepresentationVisual | CompoundInterestModel | DecayModel | ProportionalModel | ScenarioModel | RatioModel | EventsModel | StatesModel;
+}
+/** A scene is a complete visual, without nesting another lesson. */
+export type LessonSceneContent = Omit<MinimalInfographicData, 'lesson'>;
+export interface LessonScene {
+  id: LessonSceneId;
+  title: string;
+  question: string;
+  focusNodeIds: string[];
+  content?: LessonSceneContent;
+}
+export interface VisualLesson {
+  version: 1;
+  audience: ReaderLevel;
+  scenes: LessonScene[];
 }

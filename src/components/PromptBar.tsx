@@ -19,12 +19,13 @@ export const EVERYDAY_EXAMPLE_PROMPTS = [
 ] as const;
 
 interface PromptBarProps {
-  onGenerate: (prompt: string) => Promise<void>;
+  onGenerate: (prompt: string, audience?: string) => Promise<void>;
   isLoading: boolean;
   onOpenTemplates?: () => void;
   onStartTour?: () => void;
   onOpenEval?: () => void;
   currentPrompt?: string;
+  compact?: boolean;
 }
 
 export const PromptBar: React.FC<PromptBarProps> = ({
@@ -34,6 +35,7 @@ export const PromptBar: React.FC<PromptBarProps> = ({
   onStartTour,
   onOpenEval,
   currentPrompt,
+  compact = false,
 }) => {
   const [prompt, setPrompt] = useState(currentPrompt || '');
 
@@ -116,9 +118,11 @@ export const PromptBar: React.FC<PromptBarProps> = ({
       </header>
 
       {/* Single-Line Compact Hero */}
+      {!compact && (
       <h1 className="text-center text-[15px] min-[420px]:text-lg sm:text-2xl lg:text-[28px] font-bold tracking-tight text-white leading-tight whitespace-nowrap overflow-hidden text-ellipsis px-1">
         Ask anything. Get a diagram, not an essay.
       </h1>
+      )}
 
       {/* Compact Command Prompt Bar with Animated Running Border Beam */}
       <form
@@ -169,7 +173,7 @@ export const PromptBar: React.FC<PromptBarProps> = ({
             ) : (
               <>
                 <Sparkles className="w-3.5 h-3.5 text-black shrink-0" />
-                <span>Diagram</span>
+                <span>Visualize</span>
               </>
             )}
           </button>
@@ -177,7 +181,7 @@ export const PromptBar: React.FC<PromptBarProps> = ({
       </form>
 
       {/* Instant-Generate Everyday Example Prompt Chips */}
-      <div
+      {!compact && (<div
         className="w-full min-w-0 max-w-5xl mx-auto flex items-center justify-start lg:justify-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-0.5"
         aria-label="Everyday example prompts"
       >
@@ -193,6 +197,7 @@ export const PromptBar: React.FC<PromptBarProps> = ({
           </button>
         ))}
       </div>
+      )}
     </div>
   );
 };

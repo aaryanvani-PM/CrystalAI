@@ -446,7 +446,8 @@ export function computeFitTransform(
 export function computeFlowAutoLayout(
   layout: FlowLayoutType,
   rawNodes: FlowNode[],
-  rawEdges: FlowEdge[]
+  rawEdges: FlowEdge[],
+  options: { maxLinearColumns?: number } = {}
 ): FlowAutoLayoutResult {
   const nodes = rawNodes.slice(0, 7);
   const validIds = new Set(nodes.map((n) => n.id));
@@ -1021,10 +1022,10 @@ export function computeFlowAutoLayout(
   }
 
   const slots: GridSlot[] = [];
-  const colsPerRow = count <= 4 ? count : Math.min(4, Math.ceil(count / 2));
+  const colsPerRow = Math.min(options.maxLinearColumns || 4, count <= 4 ? count : Math.min(4, Math.ceil(count / 2)));
 
   ordered.forEach((node, idx) => {
-    if (count <= 4) {
+    if (count <= colsPerRow) {
       slots.push({ node, row: 0, col: idx, orderIdx: idx });
     } else {
       const row = Math.floor(idx / colsPerRow);
