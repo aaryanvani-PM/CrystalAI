@@ -3,6 +3,8 @@ import { RotateCcw } from 'lucide-react';
 import type { CompoundInterestModel, DecayModel, ProportionalModel } from '../../types/infographic';
 import { compoundSeries, decaySeries, proportionalSeries } from '../../utils/exploration';
 import { LinePlot } from './LinePlot';
+import { CompoundYear } from './CompoundYear';
+import { CompoundChallenge } from './CompoundChallenge';
 
 const number = (value: number, compact = false) => new Intl.NumberFormat('en', { maximumFractionDigits: compact ? 1 : 2, notation: compact ? 'compact' : 'standard' }).format(value);
 function Control({ label, value, min = 0, max, step = 1, display, onChange }: { label: string; value: number; min?: number; max: number; step?: number; display: string; onChange: (value: number) => void }) {
@@ -14,12 +16,15 @@ function Metrics({ items }: { items: Array<{ label: string; value: string }> }) 
 }
 export function NumericExploration({ model }: { model: CompoundInterestModel | DecayModel | ProportionalModel }) {
   const [state, setState] = useState(model);
-  let controls: React.ReactNode, chart: React.ReactNode, metrics: React.ReactNode, takeaway: string, formula: string;
+  const [selectedYear, setSelectedYear] = useState(2);
+  let controls: React.ReactNode, chart: React.ReactNode, metrics: React.ReactNode, mechanism: React.ReactNode, challenge: React.ReactNode, takeaway: string, formula: string;
   if (state.kind === 'compound-interest') {
     const format = (value: number, compact = false) => new Intl.NumberFormat('en', { style: 'currency', currency: state.currency, minimumFractionDigits: 0, maximumFractionDigits: compact ? 1 : 2, notation: compact ? 'compact' : 'standard' }).format(value);
     const points = compoundSeries(state), last = points[points.length - 1];
     controls = <><Control label="Annual interest rate" value={state.annualRate} max={30} step={0.25} display={`${number(state.annualRate)}%`} onChange={annualRate => setState({ ...state, annualRate })} /><Control label="Years invested" value={state.years} min={1} max={60} display={`${state.years} years`} onChange={years => setState({ ...state, years })} /><Control label="Starting amount" value={state.principal} max={Math.min(1e7, Math.max(10000, model.kind === 'compound-interest' ? model.principal * 2 : 10000))} display={format(state.principal)} onChange={principal => setState({ ...state, principal })} /></>;
-    chart = <LinePlot points={points.map(point => ({ x: point.x, values: [point.compound, point.simple] }))} series={[{ label: 'Compound interest', color: '#34d399' }, { label: 'Simple interest', color: '#fbbf24', dashed: true }]} xLabel="Year" yLabel={`Balance (${state.currency})`} formatY={format} />;
+    chart = <LinePlot points={points.map(point => ({ x: point.x, values: [point.compound, point.simple] }))} selectedIndex={Math.min(selectedYear, state.years)} onSelect={setSelectedYear} series={[{ label: 'Compound interest', color: '#34d399' }, { label: 'Simple interest', color: '#fbbf24', dashed: true }]} xLabel="Year" yLabel={`Balance (${state.currency})`} formatY={format} />;
+    mechanism = <CompoundYear model={state} year={selectedYear} onSelect={setSelectedYear} format={format} />;
+    if (model.kind === 'compound-interest') challenge = <CompoundChallenge baseline={model} current={state} />;
     metrics = <Metrics items={[{ label: `Compound balance · year ${state.years}`, value: format(last.compound) }, { label: 'Interest earned', value: format(last.compound - state.principal) }, { label: 'Extra over simple interest', value: format(last.compound - last.simple) }]} />;
     takeaway = state.annualRate === 0 || state.principal === 0 ? 'With these inputs, no interest accumulates.' : `At ${number(state.annualRate)}% for ${state.years} years, compounding adds ${format(last.compound - last.simple)} more than simple interest on the same starting amount.`;
     formula = 'Compound: P × (1 + r/100)^years. Simple: P × (1 + r/100 × years). Annual compounding; no further deposits, withdrawals, fees, or taxes.';
@@ -40,5 +45,5 @@ export function NumericExploration({ model }: { model: CompoundInterestModel | D
     takeaway = `${state.outputLabel} = ${number(state.input)} × ${number(state.coefficient)} = ${format(state.input * state.coefficient)}.`;
     formula = 'Output = input × coefficient. This is a proportional model; it applies only under the stated assumptions.';
   }
-  return <div className="space-y-4"><div className="grid lg:grid-cols-[minmax(0,1fr)_240px] gap-5 items-start"><div className="min-w-0">{chart}</div><div className="space-y-5 rounded-xl border border-emerald-500/15 bg-zinc-950/25 p-4"><p className="text-[10px] font-bold uppercase tracking-widest text-emerald-300">Change the inputs</p>{controls}<button type="button" onClick={() => setState(model)} className="flex items-center gap-1.5 text-xs text-zinc-400 hover:text-white"><RotateCcw className="w-3 h-3" />Reset inputs</button></div></div>{metrics}<p className="text-sm leading-relaxed text-emerald-100 border-l-2 border-emerald-400/60 pl-3">{takeaway}</p><details className="text-xs text-zinc-400"><summary className="cursor-pointer">How this is calculated</summary><p className="mt-2 leading-relaxed">{formula}</p></details></div>;
+  return <div className="space-y-4">{challenge}<div className="grid lg:grid-cols-[minmax(0,1fr)_240px] gap-5 items-start"><div className="min-w-0">{chart}</div><div className="space-y-5 rounded-xl border border-emerald-500/15 bg-zinc-950/25 p-4"><p className="text-[10px] font-bold uppercase tracking-widest text-emerald-300">Change the inputs</p>{controls}<button type="button" onClick={() => { setState(model); setSelectedYear(2); }} className="flex items-center gap-1.5 text-xs text-zinc-400 hover:text-white"><RotateCcw className="w-3 h-3" />Reset inputs</button></div></div>{mechanism}{metrics}<p className="text-sm leading-relaxed text-emerald-100 border-l-2 border-emerald-400/60 pl-3">{takeaway}</p><details className="text-xs text-zinc-400"><summary className="cursor-pointer">How this is calculated</summary><p className="mt-2 leading-relaxed">{formula}</p></details></div>;
 }

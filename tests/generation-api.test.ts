@@ -204,7 +204,8 @@ test('a deeper view uses the overview context and returns a standalone visual', 
     prompt = contents;
     assert.equal(config.responseSchema.properties.lessonPlan, undefined);
     assert.equal(config.responseSchema.properties.pipelineConfig, undefined);
-    assert.deepEqual(config.responseSchema.properties.cardType.enum, ['flow']);
+    assert.deepEqual(config.responseSchema.properties.cardType.enum, ['interactive', 'flow']);
+    assert.ok(!config.responseSchema.required.includes('flowConfig'));
     return { text: JSON.stringify(candidate()) };
   }) as any }, async url => {
     const response = await post(url, { currentData: root, sceneId: 'example' });
@@ -215,6 +216,21 @@ test('a deeper view uses the overview context and returns a standalone visual', 
     assert.match(prompt, /ONE concrete/);
     assert.match(prompt, /OVERVIEW:/);
     assert.equal(JSON.stringify(root), before);
+  });
+});
+
+test('overview and deeper-view generation can succeed with no workflow or diagram nodes', async () => {
+  const data = candidate(); data.cardType = 'interactive'; delete data.flowConfig;
+  await withApi({ hasApiKey: () => true, generate: (async (_model: string, contents: string) => {
+    assert.match(contents, /interactive/);
+    return { text: JSON.stringify(data) };
+  }) as any }, async url => {
+    const response = await post(url, { prompt: 'Teach this with an interactive experiment' });
+    assert.equal(response.status, 200);
+    const root = await response.json(); assert.equal(root.cardType, 'interactive'); assert.equal(root.flowConfig, undefined);
+    assert.ok(root.lesson.scenes.every((scene: { focusNodeIds: string[] }) => scene.focusNodeIds.length === 0));
+    const deeper = await post(url, { currentData: root, sceneId: 'example' });
+    assert.equal(deeper.status, 200); assert.equal((await deeper.json()).flowConfig, undefined);
   });
 });
 

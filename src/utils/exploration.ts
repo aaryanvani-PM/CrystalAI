@@ -3,6 +3,13 @@ import type { CompoundInterestModel, DecayModel, InteractiveExploration, Minimal
 export function compoundSeries(model: CompoundInterestModel) {
   return Array.from({ length: model.years + 1 }, (_, year) => ({ x: year, compound: model.principal * (1 + model.annualRate / 100) ** year, simple: model.principal * (1 + model.annualRate / 100 * year) }));
 }
+export function compoundYear(model: CompoundInterestModel, selectedYear: number) {
+  const year = Math.max(0, Math.min(model.years, Math.floor(Number.isFinite(selectedYear) ? selectedYear : 0)));
+  const opening = year ? model.principal * (1 + model.annualRate / 100) ** (year - 1) : model.principal;
+  const interest = year ? opening * model.annualRate / 100 : 0;
+  const onPrincipal = year ? model.principal * model.annualRate / 100 : 0;
+  return { year, opening, interest, closing: opening + interest, onPrincipal, onPastInterest: Math.max(0, interest - onPrincipal) };
+}
 export function decaySeries(model: DecayModel) {
   return Array.from({ length: 61 }, (_, index) => { const x = index / 60 * model.duration; return { x, remaining: model.initial * 2 ** (-x / model.halfLife) }; });
 }

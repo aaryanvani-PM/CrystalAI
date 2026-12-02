@@ -73,7 +73,7 @@ const cardObjectSchema = z.object({
   basics: conceptBasicsSchema.optional(),
   exploration: explorationSchema.optional(),
   id: text, title: text, subtitle: z.string(),
-  cardType: z.enum(['flow', 'stepper-pipeline', 'scenario-area', 'dynamic-slider-schedule']),
+  cardType: z.enum(['interactive', 'flow', 'stepper-pipeline', 'scenario-area', 'dynamic-slider-schedule']),
   flowConfig: flow.optional(), pipelineConfig: pipeline.optional(), sliderConfig: slider.optional(),
   switcherConfig: z.object({ switchLabel: text, activeScenarioId: text, scenarios: z.array(z.object({ id: text, label: text, metrics: z.array(metric).max(12), chartData: chart, insightHighlight: insight.optional() })).min(1).max(10) }).optional(),
   currentSliderValue: number.optional(), metrics: z.array(metric).optional(), chartData: chart.optional(),
@@ -84,8 +84,12 @@ const cardObjectSchema = z.object({
 });
 
 function validateCard(value: z.infer<typeof cardObjectSchema>, ctx: z.RefinementCtx) {
-  const configKey = ({ flow: 'flowConfig', 'stepper-pipeline': 'pipelineConfig', 'scenario-area': 'switcherConfig', 'dynamic-slider-schedule': 'sliderConfig' } as const)[value.cardType];
-  if (!value[configKey]) ctx.addIssue({ code: 'custom', path: [configKey], message: 'The selected visual needs its matching configuration.' });
+  if (value.cardType === 'interactive') {
+    if (!value.exploration) ctx.addIssue({ code: 'custom', path: ['exploration'], message: 'An interactive lesson needs an exploration.' });
+  } else {
+    const configKey = ({ flow: 'flowConfig', 'stepper-pipeline': 'pipelineConfig', 'scenario-area': 'switcherConfig', 'dynamic-slider-schedule': 'sliderConfig' } as const)[value.cardType];
+    if (!value[configKey]) ctx.addIssue({ code: 'custom', path: [configKey], message: 'The selected visual needs its matching configuration.' });
+  }
   const checkIds = (items: { id: string }[], path: string) => {
     if (new Set(items.map(n => n.id)).size !== items.length) ctx.addIssue({ code: 'custom', path: [path], message: 'IDs must be unique.' });
   };

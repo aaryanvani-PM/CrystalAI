@@ -1,9 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { MinimalInfographicData } from '../types/infographic';
-import { ScenarioAreaCard } from './cards/ScenarioAreaCard';
-import { DynamicSliderScheduleCard } from './cards/DynamicSliderScheduleCard';
-import { PipelineStepperCard } from './cards/PipelineStepperCard';
-import { FlowDiagramCard } from './cards/FlowDiagramCard';
+import { OptionalMechanism } from './OptionalMechanism';
 import { ConceptBasics } from './ConceptBasics';
 import { ExplorationPanel } from './ExplorationPanel';
 import { SectionHeading } from './SectionHeading';
@@ -241,31 +238,7 @@ export const InfographicCanvas: React.FC<Props> = ({
         )}
       </div>
 
-      {/* Dynamic Card Archetype */}
-      <section aria-label="Step-by-step mechanism" className="space-y-4 border-t border-violet-400/20 pt-5 mt-1">
-      <SectionHeading eyebrow={getExploration(data) ? 'How it works · starting example' : 'How it works'} title="Follow the mechanism" tone="violet" />
-      {data.cardType === 'flow' && (
-        <FlowDiagramCard data={data} isFullscreen={isFullscreen} />
-      )}
-      {data.cardType === 'scenario-area' && <ScenarioAreaCard data={data} />}
-      {data.cardType === 'dynamic-slider-schedule' && (
-        <DynamicSliderScheduleCard data={data} />
-      )}
-      {data.cardType === 'stepper-pipeline' && (
-        <PipelineStepperCard data={data} />
-      )}
-
-      {/* Fallback for legacy or unspecified card types */}
-      {data.cardType !== 'flow' &&
-        data.cardType !== 'scenario-area' &&
-        data.cardType !== 'dynamic-slider-schedule' &&
-        data.cardType !== 'stepper-pipeline' &&
-        (data.flowConfig ? (
-          <FlowDiagramCard data={data} isFullscreen={isFullscreen} />
-        ) : (
-          <ScenarioAreaCard data={data} />
-        ))}
-      </section>
+      <OptionalMechanism data={data} isFullscreen={isFullscreen} />
     </div>
   );
 

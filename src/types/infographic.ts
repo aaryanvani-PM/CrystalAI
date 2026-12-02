@@ -21,6 +21,7 @@ export const TEXT_BUDGET = {
 } as const;
 
 export type InfographicCardType =
+  | 'interactive'
   | 'flow'
   | 'stepper-pipeline'
   | 'scenario-area'
