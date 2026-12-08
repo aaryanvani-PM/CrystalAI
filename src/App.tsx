@@ -30,12 +30,12 @@ import {
 import { parseInfographic } from './utils/infographicValidation';
 import { postJsonWithRetry } from './utils/api';
 
-const DEFAULT_EVERYDAY_SAMPLE_INDEX = 21; // "How does a mortgage work?"
+const DEFAULT_CONCEPT = TEMPLATES_DATA.find(template => template.id === 'template-generative-ai')!.data;
 
 export default function App() {
-  // Start with a live everyday diagram visible on first load at 1440×900 and 390×844
+  // New visitors start with a ready-to-explore AI lesson. Saved work remains untouched.
   const [data, setData] = useState<MinimalInfographicData | null>(
-    () => { const initial = hasPersistedData() ? loadPersistedInfographic() : SAMPLE_INFOGRAPHICS[DEFAULT_EVERYDAY_SAMPLE_INDEX] || SAMPLE_INFOGRAPHICS[0]; return initial; }
+    () => { const initial = hasPersistedData() ? loadPersistedInfographic() : DEFAULT_CONCEPT; return initial; }
   );
   const [isLoading, setIsLoading] = useState(false);
   const [isAiRefining, setIsAiRefining] = useState(false);
@@ -333,6 +333,7 @@ export default function App() {
           onGenerate={handleGenerate}
           isLoading={isLoading || isAiRefining}
           onOpenTemplates={() => setIsTemplateGalleryOpen(true)}
+          onSelectExample={id => { const template = TEMPLATES_DATA.find(item => item.id === id); if (template) handleSelectTemplate(template); }}
           onStartTour={() => setIsTourOpen(true)}
           onOpenEval={IS_DEV ? openEvalPage : undefined}
           currentPrompt={currentPrompt}

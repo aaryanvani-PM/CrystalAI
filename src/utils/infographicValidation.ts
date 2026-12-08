@@ -70,6 +70,8 @@ export const conceptBasicsSchema = z.object({
 });
 
 const cardObjectSchema = z.object({
+  references: z.array(z.object({ title: z.string().trim().min(1).max(120), url: z.url().startsWith('https://').max(2048) })).min(1).max(8).optional(),
+  reviewedOn: z.iso.date().optional(),
   basics: conceptBasicsSchema.optional(),
   exploration: explorationSchema.optional(),
   id: text, title: text, subtitle: z.string(),

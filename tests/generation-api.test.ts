@@ -359,3 +359,21 @@ test('system-design generation can select the same queue toolkit used for other 
     assert.equal(body.exploration.model.kind, 'queue'); assert.equal(body.exploration.plan.representation, 'queue');
   });
 });
+
+test('all curated templates share and reload their reviewed sources and model plans without an AI key', async () => {
+  const { CONCEPT_TEMPLATES } = await import('../src/data/conceptTemplates.ts');
+  let calls = 0;
+  await withApi({ hasApiKey: () => false, generate: (async () => { calls++; throw new Error('Unexpected generation'); }) as any }, async url => {
+    for (const template of CONCEPT_TEMPLATES) {
+      const shared = await fetch(`${url}/api/share`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: template.data }) });
+      assert.equal(shared.status, 200, template.slug);
+      const { shareId } = await shared.json();
+      const loaded = await fetch(`${url}/api/share/${shareId}`);
+      assert.equal(loaded.status, 200);
+      const data = await loaded.json();
+      assert.deepEqual(data.references, template.data.references); assert.equal(data.reviewedOn, template.data.reviewedOn);
+      assert.deepEqual(data.exploration, template.data.exploration);
+    }
+  });
+  assert.equal(calls, 0);
+});

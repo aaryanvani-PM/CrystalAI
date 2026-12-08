@@ -1,3 +1,5 @@
+import { TEMPLATES_DATA } from '../data/templateGalleryData';
+import { CONCEPT_TEMPLATES, FEATURED_CONCEPT_SLUGS } from '../data/conceptTemplates';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Loader2,
@@ -11,17 +13,14 @@ import {
   FlaskConical,
 } from 'lucide-react';
 
-export const EVERYDAY_EXAMPLE_PROMPTS = [
-  'How does a credit score work?',
-  'How does Wi-Fi reach your phone?',
-  'How do noise-canceling headphones work?',
-  'How does photosynthesis make food?',
-] as const;
+const PROMPT_EXAMPLES = ['generative-ai', 'system-queue', 'compound-interest', 'photosynthesis'].map(slug => TEMPLATES_DATA.find(t => t.id === `template-${slug}`)!);
+export const EVERYDAY_EXAMPLE_PROMPTS = PROMPT_EXAMPLES.map(template => template.title);
 
 interface PromptBarProps {
   onGenerate: (prompt: string, audience?: string) => Promise<void>;
   isLoading: boolean;
   onOpenTemplates?: () => void;
+  onSelectExample?: (templateId: string) => void;
   onStartTour?: () => void;
   onOpenEval?: () => void;
   currentPrompt?: string;
@@ -32,6 +31,7 @@ export const PromptBar: React.FC<PromptBarProps> = ({
   onGenerate,
   isLoading,
   onOpenTemplates,
+  onSelectExample,
   onStartTour,
   onOpenEval,
   currentPrompt,
@@ -54,7 +54,9 @@ export const PromptBar: React.FC<PromptBarProps> = ({
   const handleChipClick = (examplePrompt: string) => {
     if (isLoading) return;
     setPrompt(examplePrompt);
-    onGenerate(examplePrompt);
+    const template = PROMPT_EXAMPLES.find(item => item.title === examplePrompt);
+    if (template && onSelectExample) onSelectExample(template.id);
+    else onGenerate(examplePrompt);
   };
 
   return (
@@ -154,7 +156,7 @@ export const PromptBar: React.FC<PromptBarProps> = ({
             type="text"
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
-            placeholder="How does a mortgage work?"
+            placeholder="How does generative AI work?"
             aria-label="Ask anything to generate a diagram"
             className="flex-1 min-w-0 bg-transparent text-sm text-zinc-100 placeholder-zinc-500 px-2 py-1.5 focus:outline-none"
             disabled={isLoading}
@@ -204,7 +206,7 @@ export const PromptBar: React.FC<PromptBarProps> = ({
 
 // ---------------- Blueprint Carousel (Rendered BELOW Canvas) ----------------
 
-type BlueprintCategory = 'Everyday' | 'Money' | 'Health' | 'Science' | 'Society' | 'Tech';
+type BlueprintCategory = 'Everyday' | 'Money' | 'Health' | 'Science' | 'Tech';
 
 interface BlueprintCardItem {
   id: string;
@@ -217,225 +219,18 @@ interface BlueprintCardItem {
   isEveryday?: boolean;
 }
 
-const BLUEPRINT_ITEMS: BlueprintCardItem[] = [
-  // --- First 5 Visible Everyday Blueprints (Default Tab) ---
-  {
-    id: 'everyday-mortgage',
-    category: 'Money',
-    title: 'How does a mortgage work?',
-    highlight: 'From application to keys to monthly payments.',
-    prompt: 'How does a mortgage work?',
-    sampleIdx: 21,
-    sampleId: 'sample-mortgage-flow',
-    isEveryday: true,
-  },
-  {
-    id: 'everyday-caffeine',
-    category: 'Health',
-    title: 'How does caffeine affect sleep?',
-    highlight: 'Why afternoon coffee makes it harder to get deep sleep at night.',
-    prompt: 'How does caffeine affect sleep?',
-    sampleIdx: 22,
-    sampleId: 'sample-caffeine-sleep',
-    isEveryday: true,
-  },
-  {
-    id: 'everyday-bill-law',
-    category: 'Society',
-    title: 'How does a bill become law?',
-    highlight: 'How a new idea gets debated, voted on, and signed into law.',
-    prompt: 'How does a bill become law?',
-    sampleIdx: 23,
-    sampleId: 'sample-bill-to-law',
-    isEveryday: true,
-  },
-  {
-    id: 'everyday-compound',
-    category: 'Money',
-    title: 'How does compound interest grow?',
-    highlight: 'How interest earns its own interest so savings grow faster.',
-    prompt: 'How does compound interest grow?',
-    sampleIdx: 24,
-    sampleId: 'sample-compound-interest',
-    isEveryday: true,
-  },
-  {
-    id: 'everyday-vaccines',
-    category: 'Science',
-    title: 'How do vaccines train the immune system?',
-    highlight: 'How a safe practice germ teaches your body to fight real ones.',
-    prompt: 'How do vaccines train the immune system?',
-    sampleIdx: 25,
-    sampleId: 'sample-vaccines-immunity',
-    isEveryday: true,
-  },
-
-  // --- Additional Everyday & Category Blueprints ---
-  {
-    id: 'habit-loop',
-    category: 'Health',
-    title: 'The Four-Stage Habit Loop',
-    highlight: 'How a trigger, craving, action, and reward lock in a daily habit.',
-    prompt: 'Explain how the four-stage habit loop works from cue to craving, routine, and reward.',
-    sampleIdx: 18,
-    sampleId: 'sample-habit-loop',
-    isEveryday: true,
-  },
-  {
-    id: 'refinance-tree',
-    category: 'Money',
-    title: 'Should I Refinance?',
-    highlight: 'How to see if a lower loan rate saves more than the switching fees.',
-    prompt: 'Should I refinance my mortgage? Show the decision flow based on rate drop, closing costs, and how long I stay.',
-    sampleIdx: 19,
-    sampleId: 'sample-refinance-decision',
-    isEveryday: true,
-  },
-  {
-    id: 'sleep-debt',
-    category: 'Health',
-    title: 'Why Sleep Debt Slows Focus',
-    highlight: 'Why too little sleep slows your focus and reaction time.',
-    prompt: 'Why does sleep debt slow down focus and decision making? Show the causes, brain mechanism, and outcomes.',
-    sampleIdx: 20,
-    sampleId: 'sample-sleep-debt-focus',
-  },
-  {
-    id: 'cardio',
-    category: 'Health',
-    title: 'Cardio Timing & Substrates',
-    highlight: 'How lifting before or after cardio changes which fuel you burn.',
-    prompt: 'Compare fat oxidation vs glycogen burn over a 75-minute workout after vs before lifting.',
-    sampleIdx: 0,
-    sampleId: 'sample-cardio-timing',
-  },
-  {
-    id: 'weekly-stress',
-    category: 'Health',
-    title: 'Weekly Stress & Recovery Schedule',
-    highlight: 'How to balance lifting days, cardio days, and rest all week.',
-    prompt: '5-Day lifting split + dynamic 45-min Zone 2 cardio frequency schedule from Mon to Sun.',
-    sampleIdx: 1,
-    sampleId: 'sample-weekly-stress',
-  },
-  {
-    id: 'hypertrophy',
-    category: 'Health',
-    title: 'Hypertrophy vs Systemic Fatigue',
-    highlight: 'When extra workout sets stop building muscle and just tire you out.',
-    prompt: 'Compare optimal weekly hypertrophy set volume against excessive junk volume.',
-    sampleIdx: 15,
-    sampleId: 'sample-hypertrophy-volume',
-  },
-  {
-    id: 'saas',
-    category: 'Money',
-    title: 'SaaS Cohort Expansion & NRR',
-    highlight: 'How yearly plans compare to monthly plans for keeping customers.',
-    prompt: 'Compare annual upfront commitments vs monthly rolling subscriptions over 24 months.',
-    sampleIdx: 2,
-    sampleId: 'sample-saas-pricing',
-  },
-  {
-    id: 'stripe',
-    category: 'Money',
-    title: 'Stripe Payment Settlement',
-    highlight: 'What happens in the seconds after you tap a card to pay.',
-    prompt: 'Architect Stripe global payment settlement engine with tokenization and double-entry ledger.',
-    sampleIdx: 11,
-    sampleId: 'sample-stripe-settlement',
-  },
-  {
-    id: 'waterfall',
-    category: 'Money',
-    title: 'VC Liquidation Waterfall',
-    highlight: 'Who gets paid first when a startup sells for different prices.',
-    prompt: 'Compare startup venture capital liquidation waterfall for 1x vs 2x preferred shares.',
-    sampleIdx: 16,
-    sampleId: 'sample-liquidation-waterfall',
-  },
-  {
-    id: 'crispr',
-    category: 'Science',
-    title: 'CRISPR Prime Editing vs Cas9',
-    highlight: 'How a gentler gene-editing tool swaps DNA with fewer mistakes.',
-    prompt: 'Compare CRISPR Prime Editing search-and-replace against standard Cas9.',
-    sampleIdx: 13,
-    sampleId: 'sample-crispr-prime-editing',
-  },
-  {
-    id: 'mrna',
-    category: 'Science',
-    title: 'mRNA Lipid Nanoparticle Delivery',
-    highlight: 'How a tiny fat bubble brings cells instructions to build immunity.',
-    prompt: 'Model mRNA vaccine lipid nanoparticle cellular delivery and immune activation cascade.',
-    sampleIdx: 17,
-    sampleId: 'sample-mrna-vaccine',
-  },
-  {
-    id: 'grid-storage',
-    category: 'Science',
-    title: 'Renewable Grid Battery Dispatch',
-    highlight: 'How giant batteries save daytime solar power for the evening.',
-    prompt: '7-Day solar and wind balancing schedule with dynamic lithium-ion battery reserve slider.',
-    sampleIdx: 4,
-    sampleId: 'sample-grid-storage',
-  },
-
-  // --- Tech Examples (Under the Tech Tab) ---
-  {
-    id: 'instagram',
-    category: 'Tech',
-    title: 'Instagram Feed Fan-Out',
-    highlight: "How a new post reaches millions of followers' feeds in seconds.",
-    prompt: 'Design Instagram high-throughput feed generation and fan-out system architecture.',
-    sampleIdx: 9,
-    sampleId: 'sample-instagram-architecture',
-  },
-  {
-    id: 'uber',
-    category: 'Tech',
-    title: 'Uber Geospatial Dispatch',
-    highlight: 'How Uber finds nearby drivers and picks the fastest match.',
-    prompt: 'Map Uber real-time driver dispatch architecture across H3 hexagonal spatial clusters.',
-    sampleIdx: 10,
-    sampleId: 'sample-uber-dispatch',
-  },
-  {
-    id: 'kafka',
-    category: 'Tech',
-    title: 'Kafka Real-Time Order Stream',
-    highlight: 'How online orders move through live queues without getting lost.',
-    prompt: 'Map Kafka event-driven real-time order streaming architecture.',
-    sampleIdx: 14,
-    sampleId: 'sample-kafka-streaming',
-  },
-  {
-    id: 'rag',
-    category: 'Tech',
-    title: 'Enterprise LLM RAG Pipeline',
-    highlight: 'How an AI searches your files before writing an answer.',
-    prompt: 'Create an enterprise RAG search architecture with hybrid vector retrieval and reranking.',
-    sampleIdx: 12,
-    sampleId: 'sample-rag-pipeline',
-  },
-  {
-    id: 'npu',
-    category: 'Tech',
-    title: 'Edge NPU vs Cloud Inference',
-    highlight: 'How running AI on your device compares to using cloud servers.',
-    prompt: 'Compare on-device quantized Int4 NPU local execution against centralized cloud GPU clusters.',
-    sampleIdx: 5,
-    sampleId: 'sample-edge-ai',
-  },
-];
+const BLUEPRINT_ITEMS: BlueprintCardItem[] = TEMPLATES_DATA.map(template => ({
+  id: template.id, category: template.category === 'Business' ? 'Money' : template.category,
+  title: template.title, highlight: template.subtitle, prompt: template.starterPrompt,
+  sampleIdx: template.sampleIndex, sampleId: template.data.id,
+  isEveryday: (FEATURED_CONCEPT_SLUGS as readonly string[]).includes(CONCEPT_TEMPLATES.find(entry => entry.data.id === template.data.id)!.slug),
+}));
 
 const CAROUSEL_TABS: readonly { id: BlueprintCategory; label: BlueprintCategory }[] = [
   { id: 'Everyday', label: 'Everyday' },
   { id: 'Money', label: 'Money' },
   { id: 'Health', label: 'Health' },
   { id: 'Science', label: 'Science' },
-  { id: 'Society', label: 'Society' },
   { id: 'Tech', label: 'Tech' },
 ];
 
@@ -559,7 +354,7 @@ export const BlueprintCarousel: React.FC<BlueprintCarouselProps> = ({
                 </div>
 
                 <div className="flex items-center gap-1 text-xs text-zinc-400 group-hover:text-zinc-200 pt-2 border-t border-zinc-800/70 transition-colors">
-                  <span>{isActive ? 'Loaded on canvas' : 'Load diagram'}</span>
+                  <span>{isActive ? 'Loaded on canvas' : 'Explore example'}</span>
                   <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
                 </div>
               </button>

@@ -229,6 +229,9 @@ export interface PipelineStep {
 }
 
 export interface MinimalInfographicData {
+  /** Public concept references for reviewed examples; no search-volume ranking is implied. */
+  references?: Array<{ title: string; url: string }>;
+  reviewedOn?: string;
   id: string;
   /** Infographic headline (≤ 60 chars). */
   title: string;
@@ -344,7 +347,7 @@ export interface ScenarioModel {
 }
 /** Exact part/whole arithmetic, without predicting a downstream score. */
 export interface RatioModel {
-  kind: 'ratio'; part: number; whole: number; maxWhole: number;
+  kind: 'ratio'; part: number; whole: number; maxWhole: number; discrete?: boolean;
   partLabel: string; wholeLabel: string; remainderLabel: string; unit: string;
 }
 /** Clickable illustrative observations, not a model of their downstream effects. */

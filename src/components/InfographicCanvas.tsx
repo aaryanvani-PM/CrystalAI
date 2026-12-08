@@ -1,3 +1,4 @@
+import { ConceptReferences } from './ConceptReferences';
 import React, { useState, useEffect } from 'react';
 import { MinimalInfographicData } from '../types/infographic';
 import { OptionalMechanism } from './OptionalMechanism';
@@ -218,10 +219,11 @@ export const InfographicCanvas: React.FC<Props> = ({
 
       <div className="flex flex-col gap-3">
         <p className="text-xs text-amber-200/80">
-          {data.generationInfo?.origin === 'ai' ? 'AI-generated lesson' : 'Example lesson'} · Illustrative inputs; review AI-written claims.
+          {data.references?.length ? 'Curated example · Simplified model; see assumptions and sources.' : <>{data.generationInfo?.origin === 'ai' ? 'AI-generated lesson' : 'Example lesson'} · Illustrative inputs; review AI-written claims.</>}
         </p>
         <ConceptBasics basics={data.basics} onGenerate={onExplainBasics} />
         <ExplorationPanel data={data} onGenerate={onAddExploration} />
+        <ConceptReferences data={data} />
         {data.explanation && (
           <details aria-label="Explanation overview" className="rounded-xl border border-zinc-800 p-3 space-y-3">
             <summary className="cursor-pointer text-sm text-amber-200/80">Why this happens · key insight</summary>

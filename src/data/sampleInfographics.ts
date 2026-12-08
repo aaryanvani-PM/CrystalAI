@@ -1,7 +1,8 @@
+import { CURATED_LESSONS } from './conceptTemplates';
 import { COMPOUND_EXPLORATION, POKER_EXAMPLE, SYSTEM_DESIGN_EXAMPLE } from './interactiveExamples';
 import { MinimalInfographicData } from '../types/infographic';
 
-export const SAMPLE_INFOGRAPHICS: MinimalInfographicData[] = [
+const LEGACY_INFOGRAPHICS: MinimalInfographicData[] = [
   // 1. Health & Fitness: Cardio Timing & Substrates (Scenario Switcher + Area Chart)
   {
     id: 'sample-cardio-timing',
@@ -2573,3 +2574,9 @@ export const SAMPLE_INFOGRAPHICS: MinimalInfographicData[] = [
 
 
 
+
+// Keep legacy IDs and ordinal positions loadable; featured examples use reviewed replacements.
+export const SAMPLE_INFOGRAPHICS: MinimalInfographicData[] = [
+  ...LEGACY_INFOGRAPHICS.map(old => CURATED_LESSONS.find(current => current.id === old.id) || old),
+  ...CURATED_LESSONS.filter(current => !LEGACY_INFOGRAPHICS.some(old => old.id === current.id)),
+];

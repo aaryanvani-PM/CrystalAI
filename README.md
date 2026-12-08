@@ -16,6 +16,12 @@ The interface is branded **VisualizerAI**. This is a React/TypeScript prototype 
 6. The explanation and prompt save on this device. Generated example context and model definitions survive refresh, JSON and share snapshots; walkthrough position and exploratory controls reset to saved defaults. Save failures are shown.
 7. Images/PDFs capture the displayed visual; JSON/share snapshots preserve the full document, including older archived views when present.
 
+## Reviewed beginner catalog
+
+The public gallery contains **20 interactive lessons**, five each in Tech, Health, Business & Finance, and Science & Math. AI, system design and financial mathematics lead the professional demo route; everyday health and science show broader learning coverage. Every lesson has concept sources, a concrete setup and model assumptions. Gallery previews are interactive, and homepage chips load examples without an AI key.
+
+The topics are curated using public search/AI-use context and editorial judgment; they are not advertised as a measured global search ranking. See [the template review](docs/template-review.md) for the audit, source methodology, topic list, demo route and limits. Old samples remain loadable for compatibility but are no longer promoted in discovery surfaces.
+
 ## What is implemented
 
 | Visual | Behavior |
@@ -106,7 +112,7 @@ To add a relationship: define a discriminated model, add bounded validation and 
 
 ### Try without an AI key
 
-Open **Templates → Interactive Lessons** and choose **Pocket Aces**, **Watch interest earn interest**, or **System Design: queues & scaling**. For the referenced poker river: bet 50, then 175; the opponent's scripted 300-chip bet produces a 900-chip pot, a 300-chip call, and 25% break-even equity. At 30% estimated wins, calling has +60 chips EV. Both players' stacks plus the unawarded pot always total 2,030 chips. Ending before showdown keeps the lesson about decision quality rather than a fabricated outcome.
+Open **Templates** and choose **Pocket Aces**, **How does compound interest grow?**, or **Where does a request backlog come from?**. For the referenced poker river: bet 50, then 175; the opponent's scripted 300-chip bet produces a 900-chip pot, a 300-chip call, and 25% break-even equity. At 30% estimated wins, calling has +60 chips EV. Both players' stacks plus the unawarded pot always total 2,030 chips. Ending before showdown keeps the lesson about decision quality rather than a fabricated outcome.
 
 For the queue example, two servers serving four requests each cannot keep up with twelve arrivals per tick; three servers keep pace without draining existing backlog; four can drain it. Work is conserved: arrived = served + waiting + rejected. Inputs affect subsequent ticks; history retains earlier values. Neither this example nor the poker lesson makes real workload or opponent predictions.
 
