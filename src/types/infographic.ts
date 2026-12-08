@@ -376,7 +376,7 @@ export interface InteractiveExploration {
   plan?: import('../utils/visualizationPlan').VisualizationPlan;
   title: string; question: string; assumptions: string[];
   example?: { title: string; context: string };
-  model: RepresentationVisual | CompoundInterestModel | DecayModel | ProportionalModel | ScenarioModel | RatioModel | EventsModel | StatesModel | PokerDecisionModel | QueueModel;
+  model: RepresentationVisual | CompoundInterestModel | DecayModel | ProportionalModel | ScenarioModel | RatioModel | EventsModel | StatesModel | PokerDecisionModel | QueueModel | import('./visualLab').VisualLabModel;
 }
 /** A scene is a complete visual, without nesting another lesson. */
 export type LessonSceneContent = Omit<MinimalInfographicData, 'lesson'>;

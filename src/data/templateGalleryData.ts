@@ -10,7 +10,7 @@ export interface TemplateItem {
   tags: string[]; starterPrompt: string; selectionNote: string; data: MinimalInfographicData;
 }
 const categoryEmoji = { Tech: '💻', Health: '🌿', Business: '💼', Science: '🔬' };
-const format = { states: 'Interactive scene', queue: 'Live simulation', 'compound-interest': 'Growth calculator', 'poker-decision': 'Decision scenario', ratio: 'Share explorer', events: 'Clickable timeline', decay: 'Decay calculator', proportional: 'Adjustable graph', scenarios: 'Scenario', representation: 'Boundary explorer' };
+const format = { illustration: 'Interactive illustration', interface: 'Working interface', loan: 'Loan calculator', inflation: 'Buying-power calculator', budget: 'Budget planner', dice: 'Dice experiment', states: 'Interactive scene', queue: 'Live simulation', 'compound-interest': 'Growth calculator', 'poker-decision': 'Decision scenario', ratio: 'Share explorer', events: 'Clickable timeline', decay: 'Decay calculator', proportional: 'Adjustable graph', scenarios: 'Scenario', representation: 'Boundary explorer' };
 export const TEMPLATES_DATA: TemplateItem[] = CONCEPT_TEMPLATES.map(entry => {
   const { data } = entry, model = data.exploration!.model;
   const sampleIndex = SAMPLE_INFOGRAPHICS.findIndex(sample => sample.id === data.id);

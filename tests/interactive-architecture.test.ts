@@ -65,7 +65,7 @@ test('planning selects honest representations, survives JSON, and rejects mismat
   }
   assert.match(planningInstruction('poker pot odds'), /poker-decision/);
   assert.match(planningInstruction('compound interest'), /compound-interest/);
-  assert.match(planningInstruction('photosynthesis'), /schematic states/);
+  assert.match(planningInstruction('photosynthesis'), /illustration geometry/);
   assert.throws(() => parseExploration({ ...POKER_EXAMPLE.exploration, plan: COMPOUND_EXPLORATION.plan }));
   for (const change of [{ initialPot: 0 }, { riverBet: 940 }, { startingStack: 0 }, { winProbability: 101 }, { code: 'fetch("https://example.com")' }]) {
     assert.throws(() => parseExploration({ ...POKER_EXAMPLE.exploration, model: { ...model, ...change } }));

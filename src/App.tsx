@@ -1,3 +1,4 @@
+import { refreshCuratedSample } from './utils/curatedSamples';
 import React, { useState, useEffect, useRef } from 'react';
 import { type MinimalInfographicData } from './types/infographic';
 import { SAMPLE_INFOGRAPHICS } from './data/sampleInfographics';
@@ -35,7 +36,7 @@ const DEFAULT_CONCEPT = TEMPLATES_DATA.find(template => template.id === 'templat
 export default function App() {
   // New visitors start with a ready-to-explore AI lesson. Saved work remains untouched.
   const [data, setData] = useState<MinimalInfographicData | null>(
-    () => { const initial = hasPersistedData() ? loadPersistedInfographic() : DEFAULT_CONCEPT; return initial; }
+    () => { const initial = hasPersistedData() ? refreshCuratedSample(loadPersistedInfographic(), TEMPLATES_DATA.map(template => template.data)) : DEFAULT_CONCEPT; return initial; }
   );
   const [isLoading, setIsLoading] = useState(false);
   const [isAiRefining, setIsAiRefining] = useState(false);

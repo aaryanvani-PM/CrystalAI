@@ -4,11 +4,20 @@ const string = (description = ''): Schema => ({ type: Type.STRING, description }
 const number = (description: string): Schema => ({ type: Type.NUMBER, description });
 const object = (properties: Record<string, Schema>, required = Object.keys(properties)): Schema => ({ type: Type.OBJECT, properties, required });
 const kind = (value: string): Schema => ({ type: Type.STRING, enum: [value] });
+const currency: Schema = { type: Type.STRING, enum: ['USD', 'INR', 'EUR', 'GBP'] };
+const mark = object({ id: string('Stable mark ID'), type: { type: Type.STRING, enum: ['rect','circle','ellipse','line','path','text'] },
+  x:number('Coordinate'),y:number('Coordinate'),width:number('Size'),height:number('Size'),rx:number('Radius'),ry:number('Radius'),cx:number('Center'),cy:number('Center'),r:number('Radius'),x2:number('End'),y2:number('End'),d:string('SVG geometry commands only; no markup'),text:string('Text <=120 chars'),fontSize:number('8..72'),anchor:{type:Type.STRING,enum:['start','middle','end']},fill:string('Hex color or none'),stroke:string('Hex color or none'),strokeWidth:number('0..20'),opacity:number('0..1') }, ['id','type']);
 export const EXPLORATION_RESPONSE_SCHEMA: Schema = object({
   title: string('Specific experiment title <=72 chars'), question: string('What changing the input lets the reader understand; <=180 chars'),
   assumptions: { type: Type.ARRAY, minItems: '1', maxItems: '4', items: string('Model-specific assumption <=180 chars') },
   example: object({ title: string('One concrete illustrative case, <=48 chars'), context: string('One short setup using the same actors and starting values as model, <=160 chars. Never a separate visual.') }),
   model: { anyOf: [
+    object({ kind:kind('illustration'),width:number('200..1200'),height:number('160..1000'),controlLabel:string('<=48 chars'),states:{type:Type.ARRAY,minItems:'2',maxItems:'6',items:object({id:string(),label:string('<=32 chars'),caption:string('<=180 chars'),marks:{type:Type.ARRAY,minItems:'3',maxItems:'100',items:mark}})} }),
+    object({ kind:kind('interface'),lab:{type:Type.STRING,enum:['tokens','retrieval','api','cache']},endpoint:string('Optional local /path only'),inputLabel:string('Optional input label'),parameter:string('Optional query parameter identifier'),examples:{type:Type.ARRAY,minItems:'2',maxItems:'6',items:object({title:string('<=48 chars'),input:string('<=400 chars'),output:string('<=1600 chars')})} },['kind','lab','examples']),
+    object({ kind:kind('loan'),principal:number('1..10000000'),annualRate:number('0..30'),years:number('Integer 1..40'),currency }),
+    object({ kind:kind('inflation'),budget:number('1..10000000'),annualRate:number('0..30'),years:number('Integer 1..40'),currency }),
+    object({ kind:kind('budget'),income:number('1..10000000'),currency,expenses:{type:Type.ARRAY,minItems:'2',maxItems:'6',items:object({label:string('Unique <=24 chars'),amount:number('0..10000000')})} }),
+    object({ kind:kind('dice'),seed:number('Positive integer 1..4294967295') }),
     object({ kind: kind('queue'), sourceLabel: string('<=16 chars'), workerLabel: string('<=12 chars'), unit: string('<=16 chars'), arrivalsPerTick: number('Integer 0..1000'), servicePerWorker: number('Integer 1..1000'), workers: number('Integer 1..8'), bufferCapacity: number('Integer 0..10000') }),
     object({ kind: kind('poker-decision'), initialPot: number('Integer 1..100000'), startingStack: number('Integer 10..100000'), riverBet: number('Positive integer strictly less than startingStack'), winProbability: number('0..100 percent; estimate, never inferred equity') }),
     object({ kind: kind('ratio'), part: number('0..whole'), whole: number('1..maxWhole'), maxWhole: number('whole..10000000'), partLabel: string('Short label for the part <=48 chars'), wholeLabel: string('Short label for the total <=48 chars'), remainderLabel: string('Short label for unused/remainder <=48 chars'), unit: string('<=20 chars') }),

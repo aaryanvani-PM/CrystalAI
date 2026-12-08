@@ -45,36 +45,14 @@ test('public discovery removes unsupported performance claims and supports begin
   assert.match(chips, /generative AI/); assert.match(chips, /compound interest/);
 });
 
-test('curated worked examples have consistent interest, budget, payment, inflation and probability arithmetic', () => {
-  const find = (slug: string) => CONCEPT_TEMPLATES.find(t => t.slug === slug)!.data.exploration!.model;
-  const compound = find('compound-interest'); assert.equal(compound.kind, 'compound-interest');
-  if (compound.kind === 'compound-interest') {
-    assert.equal(compound.currency, 'USD'); assert.ok(Math.abs(compoundSeries(compound)[2].compound - 1166.4) < 1e-6);
-  }
-  for (const [slug, expected] of [['budget', 900], ['loan-payment', 30]] as const) {
-    const ratio = find(slug); assert.equal(ratio.kind, 'ratio'); if (ratio.kind === 'ratio') assert.equal(ratio.whole - ratio.part, expected);
-  }
-  const chance = find('probability'); assert.equal(chance.kind, 'ratio'); if (chance.kind === 'ratio') assert.equal(chance.part / chance.whole, 1 / 6);
-  const inflation = find('inflation'); assert.equal(inflation.kind, 'states');
-  if (inflation.kind === 'states') {
-    assert.equal(inflation.states[0].objects.find(o => o.id === 'bought')!.count * 2, 12);
-    assert.equal(inflation.states[1].objects.find(o => o.id === 'bought')!.count * 3, 12);
-  }
-});
-
-test('probability controls and walkthroughs preserve whole outcome counts', async () => {
-  const { exampleFrames } = await import('../src/utils/guidedExample.ts');
-  const model = CONCEPT_TEMPLATES.find(t => t.slug === 'probability')!.data.exploration!.model;
-  assert.equal(model.kind, 'ratio');
-  if (model.kind !== 'ratio') return;
-  for (const frame of exampleFrames(model)) {
-    assert.equal(frame.model.kind, 'ratio');
-    if (frame.model.kind === 'ratio') assert.ok([frame.model.part, frame.model.whole].every(Number.isInteger));
-  }
-  const data = CONCEPT_TEMPLATES.find(t => t.slug === 'probability')!.data;
-  assert.throws(() => parseInfographic({ ...data, exploration: { ...data.exploration, model: { ...model, part: 1.5 } } }));
-  const html = renderToStaticMarkup(React.createElement(SafeExploration, { exploration: data.exploration! }));
-  assert.match(html, /step="1"/); assert.ok(!html.includes('step="any"'));
+test('curated templates use domain interfaces, real calculations and original vector illustrations', () => {
+  const kinds = CONCEPT_TEMPLATES.map(t => t.data.exploration!.model.kind);
+  assert.ok(!kinds.includes('states')); assert.ok(!kinds.includes('ratio'));
+  assert.equal(kinds.filter(kind => kind === 'illustration').length, 8);
+  assert.equal(kinds.filter(kind => kind === 'interface').length, 4);
+  for (const kind of ['loan', 'inflation', 'budget', 'dice', 'poker-decision', 'compound-interest', 'queue']) assert.ok(kinds.includes(kind as any));
+  const compound = CONCEPT_TEMPLATES.find(t => t.slug === 'compound-interest')!.data.exploration!.model;
+  if (compound.kind === 'compound-interest') assert.ok(Math.abs(compoundSeries(compound)[2].compound - 1166.4) < 1e-6);
 });
 
 test('compact scenes wrap full labels, separate return arrows and route long edges around objects', async () => {
@@ -92,4 +70,16 @@ test('compact scenes wrap full labels, separate return arrows and route long edg
   const label = 'Sugar and oxygen', note = 'A full explanation survives wrapping';
   assert.equal(sceneLines(label).join(' '), label); assert.equal(sceneLines(note).join(' '), note);
 
+});
+
+test('untouched saved samples refresh to new experiences while user edits remain intact', async () => {
+  const { refreshCuratedSample } = await import('../src/utils/curatedSamples.ts');
+  const current = CONCEPT_TEMPLATES.map(t=>t.data), original = structuredClone(current[0]);
+  (original.exploration!.model as any)={kind:'states'};
+  assert.equal(refreshCuratedSample(original,current),current[0]);
+  const edited={...original,title:'My edited lesson',updatedAt:original.updatedAt+1};
+  assert.equal(refreshCuratedSample(edited,current),edited);
+  const generated={...original,generationInfo:{origin:'ai' as const,numbers:'illustrative' as const}};
+  assert.equal(refreshCuratedSample(generated,current),generated);
+  assert.equal(refreshCuratedSample(null,current),null);
 });

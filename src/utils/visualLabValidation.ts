@@ -1,0 +1,30 @@
+import { z } from 'zod';
+const number = z.number().finite().min(-10000).max(10000);
+const positive = z.number().finite().min(0).max(10000);
+const color = z.string().regex(/^(#[0-9a-fA-F]{3,8}|none)$/);
+const mark = z.strictObject({
+  id: z.string().min(1).max(48), type: z.enum(['rect', 'circle', 'ellipse', 'line', 'path', 'text']),
+  x: number.optional(), y: number.optional(), width: positive.optional(), height: positive.optional(), rx: positive.optional(),
+  cx: number.optional(), cy: number.optional(), r: positive.optional(), ry: positive.optional(), x2: number.optional(), y2: number.optional(),
+  d: z.string().min(1).max(6000).regex(/^[MmLlHhVvCcSsQqTtAaZz0-9.,eE+\-\s]+$/).optional(),
+  text: z.string().max(120).optional(), fontSize: z.number().min(8).max(72).optional(), anchor: z.enum(['start', 'middle', 'end']).optional(),
+  fill: color.optional(), stroke: color.optional(), strokeWidth: z.number().min(0).max(20).optional(), opacity: z.number().min(0).max(1).optional(),
+}).superRefine((m, ctx) => {
+  const required = { rect: ['x', 'y', 'width', 'height'], circle: ['cx', 'cy', 'r'], ellipse: ['cx', 'cy', 'rx', 'ry'], line: ['x', 'y', 'x2', 'y2'], path: ['d'], text: ['x', 'y', 'text'] }[m.type];
+  if (required.some(key => m[key as keyof typeof m] === undefined)) ctx.addIssue({ code: 'custom', message: 'Missing geometry.' });
+  if (m.d && ((m.d.match(/[MmLlHhVvCcSsQqTtAaZz]/g)?.length || 0) > 200 || (m.d.match(/[-+]?(?:\d*\.)?\d+(?:[eE][-+]?\d+)?/g) || []).some(n => !Number.isFinite(+n) || Math.abs(+n) > 10000))) ctx.addIssue({ code: 'custom', message: 'Path is unbounded.' });
+});
+export const illustrationSchema = z.strictObject({
+  kind: z.literal('illustration'), width: z.number().min(200).max(1200), height: z.number().min(160).max(1000), controlLabel: z.string().min(1).max(48),
+  states: z.array(z.strictObject({ id: z.string().min(1).max(48), label: z.string().min(1).max(32), caption: z.string().min(1).max(180), marks: z.array(mark).min(3).max(100) })).min(2).max(6),
+}).superRefine((m, ctx) => {
+  if (new Set(m.states.map(s => s.id)).size !== m.states.length || m.states.some(s => new Set(s.marks.map(mark => mark.id)).size !== s.marks.length)) ctx.addIssue({ code: 'custom', message: 'State and mark IDs must be unique.' });
+  const geometry = m.states.map(s => JSON.stringify(s.marks.filter(mark => mark.type !== 'text')));
+  if (new Set(geometry).size < 2) ctx.addIssue({ code: 'custom', message: 'Controls must change visible geometry, not just captions.' });
+});
+const money = z.number().finite().min(0).max(1e7), rate = z.number().finite().min(0).max(30), currency = z.enum(['USD', 'INR', 'EUR', 'GBP']);
+export const interfaceSchema = z.strictObject({ kind: z.literal('interface'), lab: z.enum(['tokens', 'retrieval', 'api', 'cache']), endpoint: z.string().regex(/^\/[a-zA-Z0-9/_-]{0,64}$/).optional(), inputLabel: z.string().min(1).max(32).optional(), parameter: z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,31}$/).optional(), examples: z.array(z.strictObject({ title: z.string().min(1).max(48), input: z.string().min(1).max(400), output: z.string().min(1).max(1600) })).min(2).max(6) });
+export const loanSchema = z.strictObject({ kind: z.literal('loan'), principal: money.min(1), annualRate: rate, years: z.number().int().min(1).max(40), currency });
+export const inflationSchema = z.strictObject({ kind: z.literal('inflation'), budget: money.min(1), annualRate: rate, years: z.number().int().min(1).max(40), currency });
+export const budgetSchema = z.strictObject({ kind: z.literal('budget'), income: money.min(1), currency, expenses: z.array(z.strictObject({ label: z.string().min(1).max(24), amount: money })).min(2).max(6) }).superRefine((m, ctx) => { if (new Set(m.expenses.map(e => e.label)).size !== m.expenses.length) ctx.addIssue({ code: 'custom', message: 'Expense labels must be unique.' }); });
+export const diceSchema = z.strictObject({ kind: z.literal('dice'), seed: z.number().int().min(1).max(0xffffffff) });

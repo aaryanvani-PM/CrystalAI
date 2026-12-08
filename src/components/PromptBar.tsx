@@ -122,7 +122,7 @@ export const PromptBar: React.FC<PromptBarProps> = ({
       {/* Single-Line Compact Hero */}
       {!compact && (
       <h1 className="text-center text-[15px] min-[420px]:text-lg sm:text-2xl lg:text-[28px] font-bold tracking-tight text-white leading-tight whitespace-nowrap overflow-hidden text-ellipsis px-1">
-        Ask anything. Get a diagram, not an essay.
+        Ask a question. Explore how it works.
       </h1>
       )}
 

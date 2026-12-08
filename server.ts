@@ -512,7 +512,7 @@ const EXPLANATION_RESPONSE_SCHEMA: Schema = {
 // Keep the outer contract structured and carry model parameters as JSON data.
 // Decode and check strict discriminated schemas before accepting ANY section.
 function lessonProviderSchema(value: any, key = ''): any {
-  if (key === 'model') return { type: 'object', properties: { kind: { type: 'string', enum: ['ratio', 'events', 'states', 'compound-interest', 'decay', 'proportional', 'representation', 'poker-decision', 'queue'] }, parameters: { type: 'string', description: 'REQUIRED: JSON-encoded object containing ALL fields of the chosen model except kind, using the exact VISUAL-FIRST DESIGN contract. For states include mode,controlLabel,objects,states. This is data, never code.' } }, required: ['kind', 'parameters'] };
+  if (key === 'model') return { type: 'object', properties: { kind: { type: 'string', enum: ['ratio', 'events', 'states', 'compound-interest', 'decay', 'proportional', 'representation', 'poker-decision', 'queue', 'illustration', 'interface', 'loan', 'inflation', 'budget', 'dice'] }, parameters: { type: 'string', description: 'REQUIRED: JSON-encoded object containing ALL fields of the chosen model except kind, using the exact VISUAL-FIRST DESIGN contract. For states include mode,controlLabel,objects,states. This is data, never code.' } }, required: ['kind', 'parameters'] };
   if (Array.isArray(value)) return value.map(item => lessonProviderSchema(item));
   if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).filter(([k]) => !['minItems', 'maxItems'].includes(k)).map(([k, v]) => [k, k === 'type' && typeof v === 'string' ? v.toLowerCase() : lessonProviderSchema(v, k)]));
   return value;

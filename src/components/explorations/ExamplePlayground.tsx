@@ -1,3 +1,7 @@
+import { IllustrationExploration } from './IllustrationExploration';
+import { InterfaceExploration } from './InterfaceExploration';
+import { FinancialExploration } from './FinancialExploration';
+import { DiceExploration } from './DiceExploration';
 import React, { useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, Play } from 'lucide-react';
 import type { InteractiveExploration } from '../../types/infographic';
@@ -20,7 +24,11 @@ export function ExamplePlayground({ exploration }: { exploration: InteractiveExp
   const explore = () => setStep(null);
   const initial = preset?.frame.model || model;
   let visual: React.ReactNode;
-  if (model.kind === 'queue') visual = <QueueExploration model={model} />;
+  if (model.kind === 'illustration') visual = <IllustrationExploration model={model} />;
+  else if (model.kind === 'interface') visual = <InterfaceExploration model={model} />;
+  else if (model.kind === 'loan' || model.kind === 'inflation' || model.kind === 'budget') visual = <FinancialExploration model={model} />;
+  else if (model.kind === 'dice') visual = <DiceExploration model={model} />;
+  else if (model.kind === 'queue') visual = <QueueExploration model={model} />;
   else if (model.kind === 'poker-decision') visual = <PokerExploration model={model} />;
   else if (model.kind === 'representation') visual = <RepresentationExample visual={model} onInteract={explore} initialBoundary={preset?.frame.boundary} />;
   else if (model.kind === 'ratio') visual = <RatioExploration model={model} onInteract={explore} initial={initial.kind === 'ratio' ? initial : model} />;
