@@ -1,3 +1,5 @@
+import { withVisualizationPlan } from '../src/utils/visualizationPlan.ts';
+import { POKER_EXAMPLE, SYSTEM_DESIGN_EXAMPLE } from '../src/data/interactiveExamples.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -105,7 +107,7 @@ test('legacy interest lessons get a calculated exploration without rebuilding th
     return { text: JSON.stringify(calls === 1 ? data.exploration : result) };
   }) as any }, async url => {
     const response = await fetch(`${url}/api/infographic/explore`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ currentData: data }) });
-    assert.equal(response.status, 200); assert.deepEqual(await response.json(), result);
+    assert.equal(response.status, 200); assert.deepEqual(await response.json(), withVisualizationPlan(result as any));
   });
   assert.equal(calls, 2); assert.equal(JSON.stringify(data), before);
 });
@@ -309,5 +311,51 @@ test('share snapshots retain all four views and generated visual content', async
     const snapshot = await (await fetch(`${url}/api/share/${shareId}`)).json();
     assert.equal(snapshot.lesson.scenes.length, 4);
     assert.equal(snapshot.lesson.scenes[2].content.title, 'A concrete case');
+  });
+});
+
+
+test('poker generation plans the lesson, decodes data, and persists a validated toolkit plan', async () => {
+  await withApi({ hasApiKey: () => true, generate: (async (_model: string, contents: string, config: any) => {
+    assert.match(contents, /CONCEPT PLANNING/);
+    assert.match(contents, /requires the poker-decision model/);
+    assert.ok(config.responseJsonSchema.properties.exploration.properties.model.properties.kind.enum.includes('poker-decision'));
+    const data = structuredClone(POKER_EXAMPLE);
+    const { kind, ...parameters } = data.exploration!.model;
+    (data.exploration as any).model = { kind, parameters: JSON.stringify(parameters) };
+    return { text: JSON.stringify(data) };
+  }) as any }, async url => {
+    const response = await post(url, { prompt: 'Explain poker pot odds' });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.exploration.model.kind, 'poker-decision');
+    assert.equal(body.exploration.plan.representation, 'poker-decision');
+    assert.equal(body.exploration.plan.evaluation, 'calculated');
+    assert.equal(body.exploration.model.parameters, undefined);
+    assert.ok(body.exploration.plan.observations.includes('Expected value'));
+  });
+});
+
+test('poker generation rejects executable parameters and impossible stacks', async () => {
+  for (const change of [ { riverBet: 940 }, { winProbability: Infinity }, { code: 'alert(1)' } ]) {
+    const data = structuredClone(POKER_EXAMPLE);
+    Object.assign(data.exploration!.model, change);
+    await withApi({ hasApiKey: () => true, generate: (async () => ({ text: JSON.stringify(data) })) as any }, async url => {
+      assert.equal((await post(url, { prompt: 'Explain poker' })).status, 502);
+    });
+  }
+});
+
+
+test('system-design generation can select the same queue toolkit used for other flow concepts', async () => {
+  await withApi({ hasApiKey: () => true, generate: (async (_model: string, contents: string, config: any) => {
+    assert.match(contents, /resource contention or backlogs use queue/);
+    assert.ok(config.responseJsonSchema.properties.exploration.properties.model.properties.kind.enum.includes('queue'));
+    return { text: JSON.stringify(SYSTEM_DESIGN_EXAMPLE) };
+  }) as any }, async url => {
+    const response = await post(url, { prompt: 'Explain system design queues and scaling' });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.exploration.model.kind, 'queue'); assert.equal(body.exploration.plan.representation, 'queue');
   });
 });

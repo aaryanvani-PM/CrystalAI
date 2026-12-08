@@ -47,6 +47,8 @@ function buildFrames(model: Model): ExampleFrame[] {
       });
     }
     case 'states': return model.states.map((s, stateIndex) => ({ label: s.label.replace(/^\d+[.)]\s*/, ''), note: s.caption, model, stateIndex }));
+    case 'queue': return []; // Live simulation owns its timeline.
+    case 'poker-decision': return []; // Decisions advance the same stateful table.
     case 'scenarios': return []; // Readable legacy content, with no invented numerical example.
   }
 }

@@ -217,10 +217,11 @@ export const TemplateGallery: React.FC<Props> = ({
           </div>
 
           {/* Archetype Filter Sub-Pills */}
-          <div className="flex items-center gap-1.5 text-xs text-zinc-400">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs text-zinc-400">
             <span className="text-[11px] text-zinc-500 mr-1 hidden sm:inline">Archetype:</span>
             {[
               { id: 'all', label: 'All Layouts' },
+              { id: 'interactive', label: 'Interactive Lessons' },
               { id: 'flow', label: 'Visual Flow' },
               { id: 'stepper-pipeline', label: 'System Architecture' },
               { id: 'scenario-area', label: 'Crossover & Area' },
@@ -291,7 +292,7 @@ export const TemplateGallery: React.FC<Props> = ({
                             </span>
                           </div>
                           <span className="text-[10px] text-zinc-500 font-mono shrink-0 ml-1">
-                            {template.archetype === 'flow'
+                            {template.archetype === 'interactive' ? 'Interactive Lesson' : template.archetype === 'flow'
                               ? `Flow · ${template.data.flowConfig?.layout || 'linear'}`
                               : template.archetype === 'stepper-pipeline'
                               ? 'System Pipeline'

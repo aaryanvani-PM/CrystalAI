@@ -361,10 +361,19 @@ export interface StatesModel {
     connections: Array<{ from: string; to: string; label: string; active: boolean }>;
   }>;
 }
+/** Reusable finite-buffer flow: servers/requests, counters/people, machines/jobs. */
+export interface QueueModel {
+  kind: 'queue'; sourceLabel: string; workerLabel: string; unit: string;
+  arrivalsPerTick: number; servicePerWorker: number; workers: number; bufferCapacity: number;
+}
+export interface PokerDecisionModel {
+  kind: 'poker-decision'; initialPot: number; startingStack: number; riverBet: number; winProbability: number;
+}
 export interface InteractiveExploration {
+  plan?: import('../utils/visualizationPlan').VisualizationPlan;
   title: string; question: string; assumptions: string[];
   example?: { title: string; context: string };
-  model: RepresentationVisual | CompoundInterestModel | DecayModel | ProportionalModel | ScenarioModel | RatioModel | EventsModel | StatesModel;
+  model: RepresentationVisual | CompoundInterestModel | DecayModel | ProportionalModel | ScenarioModel | RatioModel | EventsModel | StatesModel | PokerDecisionModel | QueueModel;
 }
 /** A scene is a complete visual, without nesting another lesson. */
 export type LessonSceneContent = Omit<MinimalInfographicData, 'lesson'>;

@@ -1,3 +1,4 @@
+import { planningInstruction, withVisualizationPlan } from './src/utils/visualizationPlan.ts';
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import dotenv from 'dotenv';
@@ -511,7 +512,7 @@ const EXPLANATION_RESPONSE_SCHEMA: Schema = {
 // Keep the outer contract structured and carry model parameters as JSON data.
 // Decode and check strict discriminated schemas before accepting ANY section.
 function lessonProviderSchema(value: any, key = ''): any {
-  if (key === 'model') return { type: 'object', properties: { kind: { type: 'string', enum: ['ratio', 'events', 'states', 'compound-interest', 'decay', 'proportional', 'representation'] }, parameters: { type: 'string', description: 'REQUIRED: JSON-encoded object containing ALL fields of the chosen model except kind, using the exact VISUAL-FIRST DESIGN contract. For states include mode,controlLabel,objects,states. This is data, never code.' } }, required: ['kind', 'parameters'] };
+  if (key === 'model') return { type: 'object', properties: { kind: { type: 'string', enum: ['ratio', 'events', 'states', 'compound-interest', 'decay', 'proportional', 'representation', 'poker-decision', 'queue'] }, parameters: { type: 'string', description: 'REQUIRED: JSON-encoded object containing ALL fields of the chosen model except kind, using the exact VISUAL-FIRST DESIGN contract. For states include mode,controlLabel,objects,states. This is data, never code.' } }, required: ['kind', 'parameters'] };
   if (Array.isArray(value)) return value.map(item => lessonProviderSchema(item));
   if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).filter(([k]) => !['minItems', 'maxItems'].includes(k)).map(([k, v]) => [k, k === 'type' && typeof v === 'string' ? v.toLowerCase() : lessonProviderSchema(v, k)]));
   return value;
@@ -806,7 +807,7 @@ app.post('/api/infographic/explore', async (req: Request, res: Response): Promis
       let exploration;
       try { exploration = validateExplorationTopic(parseExploration(safeExtractJson(response.text || '')), `${currentData.title} ${currentData.originalPrompt || ''}`); validateGeneratedVisual(exploration, currentData.originalPrompt || currentData.title); }
       catch { throw new InvalidGenerationError('The exploration was incomplete.'); }
-      res.json(exploration); return;
+      res.json(withVisualizationPlan(exploration)); return;
     } catch (error) { lastError = error; }
   }
   const failure = generationFailure(lastError); res.status(failure.status).json({ code: failure.code, error: failure.error });
@@ -931,7 +932,7 @@ Color discipline: Use saturated colors (#34d399, #f87171, #38bdf8, #facc15, #a78
 Return pure JSON keeping all existing schema fields.`;
   }
 
-  userPrompt = `${teachingRules}\n\n${userPrompt}`;
+  userPrompt = `${planningInstruction(prompt || currentData?.originalPrompt || currentData?.title || '')}\n${teachingRules}\n\n${userPrompt}`;
   if (!sceneId) userPrompt += '\nTRANSPORT FORMAT: In EVERY exploration, encode model as {kind,parameters}. parameters is a JSON STRING containing ALL the selected model fields described above EXCEPT kind. For example, model:{"kind":"ratio","parameters":"{\\"part\\":30,\\"whole\\":100,\\"maxWhole\\":200,\\"partLabel\\":\\"Used\\",\\"wholeLabel\\":\\"Capacity\\",\\"remainderLabel\\":\\"Free\\",\\"unit\\":\\"units\\"}"}. For states, parameters MUST contain mode,controlLabel,objects,states with all required nested fields. Do not output only kind. The single exploration model uses this transport format. Each explanation requires learningGoal,takeaway,assumptions.';
   if (sceneId) userPrompt += '\nSCENE OVERRIDE: This request is for one deeper view, not an overview. Do not return lessonPlan. Follow the specific view task above.';
 
@@ -967,6 +968,7 @@ Return pure JSON keeping all existing schema fields.`;
         if (result.cardType !== 'interactive') throw new Error('The primary explanation must be interactive.');
         if (!result.exploration.example) throw new Error('A concrete integrated example is required.');
       }
+      result.exploration = withVisualizationPlan(result.exploration);
       return result;
     } catch (error) {
       console.warn('Lesson validation:', (error as any)?.issues?.map((issue: any) => ({ path: issue.path, code: issue.code })).slice(0, 12) || (error as Error).message);

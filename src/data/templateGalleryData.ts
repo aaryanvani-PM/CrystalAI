@@ -11,7 +11,7 @@ export interface TemplateItem {
   category: 'Tech' | 'Health' | 'Business' | 'Science';
   domainEmoji: string;
   subCategory: string;
-  archetype: 'flow' | 'stepper-pipeline' | 'scenario-area' | 'dynamic-slider-schedule';
+  archetype: 'interactive' | 'flow' | 'stepper-pipeline' | 'scenario-area' | 'dynamic-slider-schedule';
   archetypeLabel: string;
   complexity: 'Production-Grade' | 'Advanced' | 'Enterprise';
   description: string;
@@ -22,6 +22,27 @@ export interface TemplateItem {
 }
 
 export const TEMPLATES_DATA: TemplateItem[] = [
+  {
+    id: 'template-system-queue', sampleIndex: 27, title: 'System Design: queues & scaling', subtitle: 'See how arrivals and capacity change a request backlog.',
+    category: 'Tech', domainEmoji: '🖥️', subCategory: 'System Design', archetype: 'interactive', archetypeLabel: 'Interactive Simulation', complexity: 'Advanced',
+    description: 'Step or run a finite-buffer request flow, add servers, and inspect queue, throughput and overflow history.',
+    keyMetrics: [{ label: 'Controls', value: 'Load, servers, buffer' }, { label: 'Invariant', value: 'Work is conserved' }], tags: ['System Design', 'Queue', 'Throughput', 'Scaling', 'Simulation'],
+    starterPrompt: 'Explain system design queues, throughput and horizontal server scaling.', data: SAMPLE_INFOGRAPHICS.find(d => d.id === 'sample-system-queue')!,
+  },
+  {
+    id: 'template-poker-decision', sampleIndex: 26, title: 'Pocket Aces: from flop to river', subtitle: 'Play a decision and inspect its expected value.',
+    category: 'Business', domainEmoji: '♠️', subCategory: 'Decision Making', archetype: 'interactive', archetypeLabel: 'Interactive Scenario', complexity: 'Advanced',
+    description: 'A scripted poker table with changing cards, chip accounting, undo, replay and a live expected-value graph.',
+    keyMetrics: [{ label: 'Stages', value: 'Flop → River' }, { label: 'Math', value: 'Pot odds & EV' }], tags: ['Poker', 'Probability', 'Expected Value', 'Simulation'],
+    starterPrompt: 'Teach me poker pot odds and expected value from flop to river.', data: SAMPLE_INFOGRAPHICS.find(d => d.id === 'sample-poker-decision')!,
+  },
+  {
+    id: 'template-compound-interest', sampleIndex: 24, title: 'Watch interest earn interest', subtitle: 'Adjust one deposit and compare two growth paths.',
+    category: 'Business', domainEmoji: '📈', subCategory: 'Financial Mathematics', archetype: 'interactive', archetypeLabel: 'Interactive Calculator', complexity: 'Advanced',
+    description: 'Explore compound versus simple interest with live SVG curves, yearly breakdowns, a prediction challenge and adjustable inputs.',
+    keyMetrics: [{ label: 'Compounding', value: 'Annual' }, { label: 'Controls', value: 'Amount, rate, time' }], tags: ['Compound Interest', 'Finance', 'Growth', 'Calculator'],
+    starterPrompt: 'Explain compound interest with an adjustable graph.', data: SAMPLE_INFOGRAPHICS.find(d => d.id === 'sample-compound-interest')!,
+  },
   // 0a. Health: The Four-Stage Habit Loop (Flow - Cycle)
   {
     id: 'template-habit-loop',
