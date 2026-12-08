@@ -18,6 +18,8 @@ test('provider configuration preserves Gemini, isolates keys, and requires expli
   assert.equal(legacy.id, 'gemini'); assert.deepEqual(legacy.models, ['first', 'second']); assert.ok(legacy.hasApiKey());
   const openai = createAIProvider({ AI_PROVIDER: 'openai', GEMINI_API_KEY: 'not-an-openai-key' });
   assert.equal(openai.hasApiKey(), false); assert.deepEqual(openai.models, ['gpt-6-luna']);
+  assert.equal(openai.modelTransport, 'object'); assert.equal(legacy.modelTransport, 'json-string');
+  assert.equal(createAIProvider({ AI_PROVIDER: 'openai', AI_OUTPUT_MODE: 'json_object' }).modelTransport, 'json-string');
   assert.ok(createAIProvider({ AI_PROVIDER: 'unknown' }).configurationError);
   assert.ok(createAIProvider({ AI_PROVIDER: 'openrouter', OPENROUTER_API_KEY: 'test' }).configurationError);
   assert.ok(createAIProvider({ AI_PROVIDER: 'groq', AI_MODELS: 'chosen', AI_OUTPUT_MODE: 'invalid' }).configurationError);
@@ -40,6 +42,13 @@ test('strict schemas translate nested optional fields, array constraints, and mo
   const exploration = { model: { kind: 'interface', lab: 'api', endpoint: null, inputLabel: null, parameter: null, examples: [] } };
   assert.deepEqual(restoreOptionalFields(exploration, EXPLORATION_RESPONSE_SCHEMA).model, { kind: 'interface', lab: 'api', examples: [] });
   assert.doesNotThrow(() => strictOutputSchema(EXPLORATION_RESPONSE_SCHEMA));
+  const illustrated = { model: { kind: 'illustration', states: [{ marks: [{ id: 'dot', type: 'circle', cx: 10, cy: 20, r: 5, fill: '#fff', stroke: null, strokeWidth: null, opacity: null }] }] } };
+  const restored = restoreOptionalFields(illustrated, EXPLORATION_RESPONSE_SCHEMA);
+  assert.deepEqual(restored.model.states[0].marks[0], { id: 'dot', type: 'circle', cx: 10, cy: 20, r: 5, fill: '#fff' });
+  const shapes = strictOutputSchema(EXPLORATION_RESPONSE_SCHEMA).properties.model.anyOf[0].properties.states.items.properties.marks.items.anyOf;
+  assert.equal(shapes.length, 6);
+  assert.equal(shapes.find((s: any) => s.properties.type.enum[0] === 'circle').properties.d, undefined);
+  assert.equal(strictOutputSchema(EXPLORATION_RESPONSE_SCHEMA).properties.example.properties.context.maxLength, 160);
 });
 
 test('OpenAI transport sends the schema, bounded output and server-side credentials', async () => {
@@ -136,9 +145,15 @@ test('all generation routes stop on billing failure instead of trying another mo
 
 test('a compatible provider passes through the real generation route and preserves validation and provenance', async () => {
   const sample = structuredClone(SAMPLE_INFOGRAPHICS.find(s => s.id === 'sample-compound-interest')!);
-  const wire = { title: sample.title, subtitle: sample.subtitle, cardType: 'interactive', basics: sample.basics, explanation: sample.explanation, exploration: { ...sample.exploration, model: { kind: 'compound-interest', parameters: JSON.stringify({ principal: 1000, annualRate: 5, years: 10, currency: 'USD' }) } } };
+  const wire = { title: sample.title, subtitle: sample.subtitle, cardType: 'interactive', basics: sample.basics, explanation: sample.explanation, exploration: { ...sample.exploration, model: { kind: 'compound-interest', principal: 1000, annualRate: 5, years: 10, currency: 'USD' } } };
   let calls = 0;
-  const provider = createAIProvider({ AI_PROVIDER: 'openai', OPENAI_API_KEY: 'test', AI_MODELS: 'first,second' }, { fetch: (async () => { calls++; return calls === 1 ? response('{"title":"incomplete"}') : response(wire); }) as typeof fetch });
+  const provider = createAIProvider({ AI_PROVIDER: 'openai', OPENAI_API_KEY: 'test', AI_MODELS: 'first,second' }, { fetch: (async (_url, init) => {
+    calls++;
+    const body = JSON.parse(init!.body as string);
+    assert.ok(body.response_format.json_schema.schema.properties.exploration.properties.model.anyOf);
+    assert.ok(!body.messages[1].content.includes('TRANSPORT FORMAT'));
+    return calls === 1 ? response('{"title":"incomplete"}') : response(wire);
+  }) as typeof fetch });
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crystal-provider-'));
   const app = createApp({ provider, storageDirectory: dir });
   const server = app.listen(0, '127.0.0.1');
@@ -152,4 +167,23 @@ test('a compatible provider passes through the real generation route and preserv
     assert.equal(card.exploration.model.kind, 'compound-interest'); assert.equal(card.exploration.plan.version, 1);
     assert.equal(calls, 2);
   } finally { await new Promise<void>(resolve => server.close(() => resolve())); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('single-model generation gets a longer bounded window while multi-model failover keeps its budget', async () => {
+  const sample = SAMPLE_INFOGRAPHICS.find(s => s.id === 'sample-compound-interest')!;
+  for (const models of ['one', 'one,two']) {
+    let timeout = 0;
+    const provider = createAIProvider({ AI_PROVIDER: 'openai', OPENAI_API_KEY: 'test', AI_MODELS: models });
+    provider.generate = async (_model, _contents, _config, _retries, timeoutMs) => { timeout = timeoutMs!; return { text: JSON.stringify(sample) }; };
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crystal-deadline-'));
+    const server = createApp({ provider, storageDirectory: dir }).listen(0, '127.0.0.1');
+    await new Promise(resolve => server.once('listening', resolve));
+    try {
+      const address = server.address(); assert.ok(address && typeof address !== 'string');
+      const result: Response = await fetch(`http://127.0.0.1:${address.port}/api/infographic/generate`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: 'How does compound interest grow?' }) });
+      assert.equal(result.status, 200);
+      const expected = models === 'one' ? 40000 : 20000;
+      assert.ok(timeout > expected - 1000 && timeout <= expected);
+    } finally { await new Promise<void>(resolve => server.close(() => resolve())); fs.rmSync(dir, { recursive: true, force: true }); }
+  }
 });

@@ -876,7 +876,8 @@ Return pure JSON keeping all existing schema fields.`;
   }
 
   userPrompt = `${planningInstruction(prompt || currentData?.originalPrompt || currentData?.title || '')}\n${teachingRules}\n\n${userPrompt}`;
-  if (!sceneId) userPrompt += '\nTRANSPORT FORMAT: In EVERY exploration, encode model as {kind,parameters}. parameters is a JSON STRING containing ALL the selected model fields described above EXCEPT kind. For example, model:{"kind":"ratio","parameters":"{\\"part\\":30,\\"whole\\":100,\\"maxWhole\\":200,\\"partLabel\\":\\"Used\\",\\"wholeLabel\\":\\"Capacity\\",\\"remainderLabel\\":\\"Free\\",\\"unit\\":\\"units\\"}"}. For states, parameters MUST contain mode,controlLabel,objects,states with all required nested fields. Do not output only kind. The single exploration model uses this transport format. Each explanation requires learningGoal,takeaway,assumptions.';
+  const compactTransport = provider.modelTransport === 'json-string';
+  if (!sceneId && compactTransport) userPrompt += '\nTRANSPORT FORMAT: In EVERY exploration, encode model as {kind,parameters}. parameters is a JSON STRING containing ALL the selected model fields described above EXCEPT kind. For example, model:{"kind":"ratio","parameters":"{\\"part\\":30,\\"whole\\":100,\\"maxWhole\\":200,\\"partLabel\\":\\"Used\\",\\"wholeLabel\\":\\"Capacity\\",\\"remainderLabel\\":\\"Free\\",\\"unit\\":\\"units\\"}"}. For states, parameters MUST contain mode,controlLabel,objects,states with all required nested fields. Do not output only kind. The single exploration model uses this transport format. Each explanation requires learningGoal,takeaway,assumptions.';
   if (sceneId) userPrompt += '\nSCENE OVERRIDE: This request is for one deeper view, not an overview. Do not return lessonPlan. Follow the specific view task above.';
 
   const systemInstruction = `You are an interactive visual teacher. For every topic, design a visual relationship before writing short captions. Teach the idea and mechanism through one concrete example on a single interactive visual. Never repeat the same visual in several teaching sections. Never substitute text cards for a picture. Default to an experiment without a standalone workflow. Combine precise, concrete text with clear visuals across three layers: (1) glanceable title, takeaway, stats, and short node/arrow labels; (2) 1-2 plain-language sentences per step; (3) deeper "why", "what can go wrong", and chart point callouts. Name actual actors, mechanisms, and causes—never use vague filler like "optimizes", "leverages", "represents a baseline", or "plays a key role". Explain jargon in-line on first use, one idea per sentence, attached to a specific visual element. Decompose complex mechanisms into clear relationships and reach a clear user-visible outcome. Do not pad simple explanations. Output pure JSON matching the schema.`;
@@ -927,7 +928,10 @@ Return pure JSON keeping all existing schema fields.`;
     if (Date.now() >= deadline) { lastError = { name: 'TimeoutError' }; break; }
     const model = modelsToTry[idx];
     const retriesForModel = 0;
-    const timeoutForModel = Math.max(1, Math.min(20000, deadline - Date.now()));
+    // A single provider model can use the remaining request window instead of
+    // being cut off at the shorter timeout intended to leave room for failover.
+    const perModelLimit = modelsToTry.length === 1 ? 40000 : 20000;
+    const timeoutForModel = Math.max(1, Math.min(perModelLimit, deadline - Date.now()));
     try {
       const response = await generate(
         model,
@@ -935,7 +939,7 @@ Return pure JSON keeping all existing schema fields.`;
         {
           systemInstruction,
           responseMimeType: 'application/json',
-          ...(sceneId ? { responseSchema } : { responseJsonSchema: lessonProviderSchema(responseSchema) }),
+          ...(sceneId ? { responseSchema } : { responseJsonSchema: compactTransport ? lessonProviderSchema(responseSchema) : responseSchema }),
         },
         retriesForModel,
         timeoutForModel
@@ -956,10 +960,10 @@ Return pure JSON keeping all existing schema fields.`;
             {
               systemInstruction,
               responseMimeType: 'application/json',
-              ...(sceneId ? { responseSchema: stripSchemaConstraints(responseSchema) } : { responseJsonSchema: lessonProviderSchema(responseSchema) }),
+              ...(sceneId ? { responseSchema: stripSchemaConstraints(responseSchema) } : { responseJsonSchema: compactTransport ? lessonProviderSchema(responseSchema) : responseSchema }),
             },
             retriesForModel,
-            Math.max(1, Math.min(20000, deadline - Date.now()))
+            Math.max(1, Math.min(perModelLimit, deadline - Date.now()))
           );
           parsedJson = await prepareResult(fallbackResponse.text || '', model);
           if (parsedJson) {

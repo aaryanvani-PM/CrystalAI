@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import type { IllustrationModel, VectorMark } from '../../types/visualLab';
+import { illustrationLabelPaint } from '../../utils/illustrationLabels';
 function Mark({ mark: m }: { mark: VectorMark }) {
   const paint = { fill: m.fill || 'none', stroke: m.stroke, strokeWidth: m.strokeWidth ?? 2, opacity: m.opacity ?? 1 };
   switch (m.type) {
@@ -8,7 +9,7 @@ function Mark({ mark: m }: { mark: VectorMark }) {
     case 'ellipse': return <ellipse cx={m.cx} cy={m.cy} rx={m.rx} ry={m.ry} {...paint} />;
     case 'line': return <line x1={m.x} y1={m.y} x2={m.x2} y2={m.y2} {...paint} />;
     case 'path': return <path d={m.d} {...paint} strokeLinecap="round" strokeLinejoin="round" />;
-    case 'text': return <text x={m.x} y={m.y} fontSize={m.fontSize || 18} textAnchor={m.anchor || 'start'} {...paint}>{m.text}</text>;
+    case 'text': return <text x={m.x} y={m.y} fontSize={m.fontSize || 18} textAnchor={m.anchor || 'start'} {...paint} {...illustrationLabelPaint(m.fill, m.fontSize || 18)} opacity={m.opacity === 0 ? 0 : 1}>{m.text}</text>;
   }
 }
 /** A composable SVG language, not an icon/box layout. All geometry is validated data. */

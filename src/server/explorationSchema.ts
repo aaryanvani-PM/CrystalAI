@@ -1,12 +1,25 @@
 import { Type, type Schema } from '@google/genai';
 import { SCENE_ICONS } from '../types/infographic.ts';
-const string = (description = ''): Schema => ({ type: Type.STRING, description });
+const string = (description = ''): Schema => {
+  const limit = description.match(/<=\s*(\d+)/);
+  return { type: Type.STRING, description, ...(limit ? { maxLength: limit[1] } : {}) };
+};
 const number = (description: string): Schema => ({ type: Type.NUMBER, description });
 const object = (properties: Record<string, Schema>, required = Object.keys(properties)): Schema => ({ type: Type.OBJECT, properties, required });
 const kind = (value: string): Schema => ({ type: Type.STRING, enum: [value] });
 const currency: Schema = { type: Type.STRING, enum: ['USD', 'INR', 'EUR', 'GBP'] };
-const mark = object({ id: string('Stable mark ID'), type: { type: Type.STRING, enum: ['rect','circle','ellipse','line','path','text'] },
-  x:number('Coordinate'),y:number('Coordinate'),width:number('Size'),height:number('Size'),rx:number('Radius'),ry:number('Radius'),cx:number('Center'),cy:number('Center'),r:number('Radius'),x2:number('End'),y2:number('End'),d:string('SVG geometry commands only; no markup'),text:string('Text <=120 chars'),fontSize:number('8..72'),anchor:{type:Type.STRING,enum:['start','middle','end']},fill:string('Hex color or none'),stroke:string('Hex color or none'),strokeWidth:number('0..20'),opacity:number('0..1') }, ['id','type']);
+const paint = { fill: string('Hex color or none'), stroke: string('Hex color or none'), strokeWidth: number('0..20'), opacity: number('0..1') };
+const vector = (type: string, geometry: Record<string, Schema>, optional: Record<string, Schema> = {}) =>
+  object({ id: string('Stable mark ID'), type: kind(type), ...geometry, ...optional, ...paint }, ['id', 'type', ...Object.keys(geometry)]);
+// Discriminated shapes avoid dozens of irrelevant null attributes in strict output.
+const mark: Schema = { anyOf: [
+  vector('rect', { x: number('Coordinate'), y: number('Coordinate'), width: number('Size'), height: number('Size') }, { rx: number('Radius') }),
+  vector('circle', { cx: number('Center'), cy: number('Center'), r: number('Radius') }),
+  vector('ellipse', { cx: number('Center'), cy: number('Center'), rx: number('Radius'), ry: number('Radius') }),
+  vector('line', { x: number('Start'), y: number('Start'), x2: number('End'), y2: number('End') }),
+  vector('path', { d: string('SVG geometry commands only; no markup') }),
+  vector('text', { x: number('Coordinate'), y: number('Coordinate'), text: string('Text <=120 chars') }, { fontSize: number('8..72'), anchor: { type: Type.STRING, enum: ['start', 'middle', 'end'] } }),
+] };
 export const EXPLORATION_RESPONSE_SCHEMA: Schema = object({
   title: string('Specific experiment title <=72 chars'), question: string('What changing the input lets the reader understand; <=180 chars'),
   assumptions: { type: Type.ARRAY, minItems: '1', maxItems: '4', items: string('Model-specific assumption <=180 chars') },

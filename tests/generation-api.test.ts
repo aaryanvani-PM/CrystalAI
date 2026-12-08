@@ -8,6 +8,7 @@ import path from 'node:path';
 import { withLesson, cacheScene } from '../src/utils/lesson.ts';
 import type { Server } from 'node:http';
 import { createApp } from '../server.ts';
+import { createAIProvider } from '../src/server/aiProvider.ts';
 import { SAMPLE_INFOGRAPHICS } from '../src/data/sampleInfographics.ts';
 
 const candidate = () => {
@@ -23,7 +24,10 @@ const candidate = () => {
 };
 async function withApi(options: Parameters<typeof createApp>[0], check: (url: string) => Promise<void>) {
   const storageDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'crystal-api-test-'));
-  const app = createApp({ ...options, storageDirectory });
+  // User .env settings must never change test model counts or enable paid calls.
+  const provider = createAIProvider({});
+  provider.generate = async () => { throw new Error('Unexpected unmocked provider call in a test.'); };
+  const app = createApp({ provider, ...options, storageDirectory });
   const server: Server = await new Promise(resolve => { const running = app.listen(0, '127.0.0.1', () => resolve(running)); });
   try {
     const address = server.address();

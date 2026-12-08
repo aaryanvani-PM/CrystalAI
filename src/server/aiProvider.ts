@@ -8,6 +8,7 @@ export type Generate = (model: string, contents: string, config: Record<string, 
 export interface AIProvider {
   id: ProviderId;
   models: string[];
+  modelTransport: 'object' | 'json-string';
   configurationError?: string;
   hasApiKey(): boolean;
   generate: Generate;
@@ -52,7 +53,7 @@ export function restoreOptionalFields(value: any, schema: JsonSchema): any {
   if (!value || typeof value !== 'object') return value;
   const branches = schema.anyOf || schema.oneOf;
   if (branches) {
-    const branch = branches.find((s: JsonSchema) => s.properties?.kind?.enum?.includes(value.kind));
+    const branch = branches.find((s: JsonSchema) => ['kind', 'type'].some(key => s.properties?.[key]?.enum?.includes(value[key])));
     if (branch) return restoreOptionalFields(value, branch);
   }
   if (Array.isArray(value)) return value.map(item => restoreOptionalFields(item, schema.items || {}));
@@ -81,7 +82,7 @@ export function createAIProvider(env: Environment = process.env, dependencies: {
   const fetcher = dependencies.fetch || fetch;
   let gemini: GoogleGenAI | undefined;
   const provider: AIProvider = {
-    id, models, configurationError,
+    id, models, configurationError, modelTransport: id === 'openai' && mode === 'json_schema' ? 'object' : 'json-string',
     hasApiKey: () => Boolean(apiKey && !/^(MY_|YOUR_|REPLACE_|<)/i.test(apiKey)),
     generate: async (model, contents, config, maxRetries = 1, timeoutMs = 12000) => {
       if (configurationError) throw new ProviderConfigurationError(configurationError);
@@ -120,6 +121,8 @@ export function createAIProvider(env: Environment = process.env, dependencies: {
           const payload = await response.json();
           const choice = payload.choices?.[0];
           if (choice?.finish_reason !== 'stop' || choice?.message?.refusal || typeof choice?.message?.content !== 'string' || !choice.message.content.trim()) {
+            const finishReason = ['stop', 'length', 'tool_calls', 'content_filter'].includes(choice?.finish_reason) ? choice.finish_reason : 'missing-or-unknown';
+            console.warn('Provider output rejected:', { provider: id, finishReason, refusal: Boolean(choice?.message?.refusal) });
             throw new InvalidGenerationError('The provider refused, truncated, or omitted the visual.');
           }
           try { return { text: JSON.stringify(restoreOptionalFields(JSON.parse(choice.message.content), schema)) }; }
