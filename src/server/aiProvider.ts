@@ -1,0 +1,135 @@
+import { GoogleGenAI, ThinkingLevel } from '@google/genai';
+import { InvalidGenerationError, ProviderConfigurationError } from '../utils/generationErrors.ts';
+
+export type ProviderId = 'gemini' | 'openai' | 'deepseek' | 'openrouter' | 'groq' | 'opencode';
+type Environment = Record<string, string | undefined>;
+type JsonSchema = Record<string, any>;
+export type Generate = (model: string, contents: string, config: Record<string, any>, maxRetries?: number, timeoutMs?: number) => Promise<{ text?: string }>;
+export interface AIProvider {
+  id: ProviderId;
+  models: string[];
+  configurationError?: string;
+  hasApiKey(): boolean;
+  generate: Generate;
+}
+
+const PROVIDERS = {
+  gemini: { key: 'GEMINI_API_KEY', base: '', models: 'gemini-3.5-flash-lite,gemini-3.8-flash', mode: 'json_schema' },
+  openai: { key: 'OPENAI_API_KEY', base: 'https://api.openai.com/v1', models: 'gpt-6-luna', mode: 'json_schema' },
+  deepseek: { key: 'DEEPSEEK_API_KEY', base: 'https://api.deepseek.com', models: 'deepseek-flash', mode: 'json_object' },
+  openrouter: { key: 'OPENROUTER_API_KEY', base: 'https://openrouter.ai/api/v1', models: '', mode: 'json_schema' },
+  groq: { key: 'GROQ_API_KEY', base: 'https://api.groq.com/openai/v1', models: '', mode: 'json_schema' },
+  // Console pay-as-you-go only. Do not silently spend a coding subscription allowance.
+  opencode: { key: 'OPENCODE_API_KEY', base: 'https://opencode.ai/inference/openai/v1', models: '', mode: 'json_object' },
+} as const;
+
+/** Translate Gemini's schema dialect into strict JSON Schema without mutating it. */
+export function strictOutputSchema(schema: JsonSchema): JsonSchema {
+  const result: JsonSchema = {};
+  for (const [key, value] of Object.entries(schema)) {
+    if (['nullable', 'propertyOrdering', 'required', 'additionalProperties'].includes(key)) continue;
+    if (key === 'type') result.type = typeof value === 'string' ? value.toLowerCase() : value;
+    else if (key === 'properties') {
+      const required = new Set(schema.required || []);
+      result.properties = Object.fromEntries(Object.entries(value as JsonSchema).map(([name, child]) => {
+        const converted = strictOutputSchema(child as JsonSchema);
+        return [name, required.has(name) ? converted : { anyOf: [converted, { type: 'null' }] }];
+      }));
+    } else if (key === 'items') result.items = strictOutputSchema(value);
+    else if (key === 'anyOf' || key === 'oneOf') result[key] = value.map(strictOutputSchema);
+    else if (['minItems', 'maxItems', 'minLength', 'maxLength', 'minimum', 'maximum'].includes(key)) result[key] = Number(value);
+    else result[key] = value;
+  }
+  if (result.type === 'object' || result.properties) {
+    result.additionalProperties = false;
+    result.required = Object.keys(result.properties || {});
+  }
+  return schema.nullable ? { anyOf: [result, { type: 'null' }] } : result;
+}
+
+/** Optional fields travel as null in strict mode; restore the app's optional-field contract. */
+export function restoreOptionalFields(value: any, schema: JsonSchema): any {
+  if (!value || typeof value !== 'object') return value;
+  const branches = schema.anyOf || schema.oneOf;
+  if (branches) {
+    const branch = branches.find((s: JsonSchema) => s.properties?.kind?.enum?.includes(value.kind));
+    if (branch) return restoreOptionalFields(value, branch);
+  }
+  if (Array.isArray(value)) return value.map(item => restoreOptionalFields(item, schema.items || {}));
+  const required = new Set(schema.required || []);
+  return Object.fromEntries(Object.entries(value).filter(([key, item]) => !(item === null && schema.properties?.[key] && !required.has(key)))
+    .map(([key, item]) => [key, restoreOptionalFields(item, schema.properties?.[key] || {})]));
+}
+
+class UpstreamError extends Error {
+  constructor(public status: number) { super(`AI provider request failed (${status}).`); }
+}
+
+export function createAIProvider(env: Environment = process.env, dependencies: { fetch?: typeof fetch } = {}): AIProvider {
+  const requested = (env.AI_PROVIDER || 'gemini').trim().toLowerCase();
+  const known = Object.hasOwn(PROVIDERS, requested);
+  const id: ProviderId = known ? requested as ProviderId : 'gemini';
+  const preset = PROVIDERS[id];
+  const apiKey = (env[preset.key] || '').trim();
+  const models = (env.AI_MODELS || (id === 'gemini' ? env.GEMINI_MODELS : '') || preset.models).split(',').map(s => s.trim()).filter(Boolean).slice(0, 3);
+  const mode = env.AI_OUTPUT_MODE || preset.mode;
+  const maxOutput = Number(env.AI_MAX_OUTPUT_TOKENS || 8192);
+  const configurationError = !known ? 'AI_PROVIDER is not supported.'
+    : !models.length ? 'Set AI_MODELS for the selected provider.'
+    : !['json_schema', 'json_object'].includes(mode) ? 'AI_OUTPUT_MODE must be json_schema or json_object.'
+    : !Number.isInteger(maxOutput) || maxOutput < 256 || maxOutput > 32768 ? 'AI_MAX_OUTPUT_TOKENS must be an integer from 256 to 32768.' : undefined;
+  const fetcher = dependencies.fetch || fetch;
+  let gemini: GoogleGenAI | undefined;
+  const provider: AIProvider = {
+    id, models, configurationError,
+    hasApiKey: () => Boolean(apiKey && !/^(MY_|YOUR_|REPLACE_|<)/i.test(apiKey)),
+    generate: async (model, contents, config, maxRetries = 1, timeoutMs = 12000) => {
+      if (configurationError) throw new ProviderConfigurationError(configurationError);
+      if (!provider.hasApiKey()) throw new ProviderConfigurationError('Missing provider key.');
+      for (let attempt = 0; ; attempt++) {
+        try {
+          if (id === 'gemini') {
+            gemini ||= new GoogleGenAI({ apiKey });
+            const thinking = ['gemini-4-hydrogen', 'gemini-3.8-flash'].includes(model)
+              ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {};
+            return await gemini.models.generateContent({ model, contents, config: { ...config, ...thinking, maxOutputTokens: maxOutput, abortSignal: AbortSignal.timeout(timeoutMs) } });
+          }
+          const schema = config.responseJsonSchema || config.responseSchema;
+          if (!schema) throw new ProviderConfigurationError('A structured response schema is required.');
+          const jsonSchema = strictOutputSchema(schema);
+          const body = {
+            model,
+            messages: [
+              { role: 'system', content: `${config.systemInstruction || ''}\nReturn only JSON. ${mode === 'json_object' ? `Match this JSON Schema exactly: ${JSON.stringify(jsonSchema)}` : 'Use null for optional fields that do not apply.'}` },
+              { role: 'user', content: contents },
+            ],
+            response_format: mode === 'json_schema'
+              ? { type: 'json_schema', json_schema: { name: 'crystal_visual', strict: true, schema: jsonSchema } }
+              : { type: 'json_object' },
+            ...(id === 'openai' ? { max_completion_tokens: maxOutput, reasoning_effort: 'none' } : { max_tokens: maxOutput }),
+            ...(id === 'deepseek' ? { thinking: { type: 'disabled' } } : {}),
+            ...(id === 'openrouter' && mode === 'json_schema' ? { provider: { require_parameters: true } } : {}),
+          };
+          const response = await fetcher(`${preset.base}/chat/completions`, {
+            method: 'POST', redirect: 'error', signal: AbortSignal.timeout(timeoutMs),
+            headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+          });
+          // Never log or return upstream bodies, which can contain credentials or request text.
+          if (!response.ok) { await response.body?.cancel(); throw new UpstreamError(response.status); }
+          const payload = await response.json();
+          const choice = payload.choices?.[0];
+          if (choice?.finish_reason !== 'stop' || choice?.message?.refusal || typeof choice?.message?.content !== 'string' || !choice.message.content.trim()) {
+            throw new InvalidGenerationError('The provider refused, truncated, or omitted the visual.');
+          }
+          try { return { text: JSON.stringify(restoreOptionalFields(JSON.parse(choice.message.content), schema)) }; }
+          catch { throw new InvalidGenerationError('The provider returned invalid JSON.'); }
+        } catch (error: any) {
+          if (attempt >= maxRetries || ![500, 502, 503, 504].includes(Number(error?.status))) throw error;
+          await new Promise(resolve => setTimeout(resolve, 500 * (attempt + 1)));
+        }
+      }
+    },
+  };
+  return provider;
+}

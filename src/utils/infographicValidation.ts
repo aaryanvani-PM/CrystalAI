@@ -81,7 +81,7 @@ const cardObjectSchema = z.object({
   currentSliderValue: number.optional(), metrics: z.array(metric).optional(), chartData: chart.optional(),
   annotations: z.array(annotation).optional(), insightHighlight: insight.optional(),
   explanation: z.object({ learningGoal: text, takeaway: text, assumptions: z.array(text).max(6), example: optionalText }).optional(),
-  generationInfo: z.object({ origin: z.enum(['ai', 'sample']), numbers: z.enum(['illustrative', 'user-provided']), model: optionalText }).optional(),
+  generationInfo: z.object({ provider: z.enum(['gemini', 'openai', 'deepseek', 'openrouter', 'groq', 'opencode']).optional(), origin: z.enum(['ai', 'sample']), numbers: z.enum(['illustrative', 'user-provided']), model: optionalText }).optional(),
   originalPrompt: optionalText, createdAt: number, updatedAt: number,
 });
 

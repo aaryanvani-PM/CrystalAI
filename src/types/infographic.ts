@@ -297,6 +297,7 @@ export interface MinimalInfographicData {
   };
   generationInfo?: {
     origin: 'ai' | 'sample';
+    provider?: 'gemini' | 'openai' | 'deepseek' | 'openrouter' | 'groq' | 'opencode';
     numbers: 'illustrative' | 'user-provided';
     model?: string;
   };

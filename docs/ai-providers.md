@@ -1,0 +1,56 @@
+# AI provider setup
+
+Crystal uses one server-side adapter for generation, basics, deeper views, refinements and text-budget repair. The same bounded visual formats, numeric checks, SVG validation and trusted React renderers apply to every provider. Existing Gemini configurations continue to work without changes. No new SDK or frontend dependency is required.
+
+## Choose a provider
+
+Edit `.env` in the Crystal checkout, save it, then restart `npm run dev`. Use deployment secrets in production. Keep keys out of browser code, chat messages, screenshots and version control.
+
+| AI_PROVIDER | Key variable | Default model | Default output mode |
+| --- | --- | --- | --- |
+| `gemini` | `GEMINI_API_KEY` | Existing `GEMINI_MODELS` or `gemini-3.5-flash-lite,gemini-3.8-flash` | Gemini native schema |
+| `openai` | `OPENAI_API_KEY` | `gpt-6-luna` | `json_schema` |
+| `deepseek` | `DEEPSEEK_API_KEY` | `deepseek-flash` | `json_object` |
+| `openrouter` | `OPENROUTER_API_KEY` | Set `AI_MODELS` explicitly | `json_schema` |
+| `groq` | `GROQ_API_KEY` | Set `AI_MODELS` explicitly | `json_schema` |
+| `opencode` | `OPENCODE_API_KEY` | Set `AI_MODELS` explicitly | `json_object` |
+
+Only the selected provider's key is read. `AI_MODELS` takes priority over provider defaults, including `GEMINI_MODELS`. It accepts up to three comma-separated models, tried in order on invalid output or model availability errors. There is no automatic cross-provider fallback. Model availability, pricing and output support depend on your account and may change; choose an explicit model from the provider's current catalog.
+
+For OpenAI, replace the key placeholder locally:
+
+```dotenv
+AI_PROVIDER=openai
+OPENAI_API_KEY=your_key_here
+AI_MODELS=gpt-6-luna
+```
+
+For DeepSeek:
+
+```dotenv
+AI_PROVIDER=deepseek
+DEEPSEEK_API_KEY=your_key_here
+AI_MODELS=deepseek-flash
+```
+
+For OpenCode Console, use `AI_PROVIDER=opencode`, `OPENCODE_API_KEY`, and an explicit paid model ID in `AI_MODELS`. Requests go to `https://opencode.ai/inference/openai/v1/chat/completions`. This adapter does not use Go subscription endpoints, imitate a coding agent, or enable OpenCode-only free models. Confirm your account has paid API credits before selecting this provider.
+
+For free testing through OpenRouter, explicitly choose a currently available free model in `AI_MODELS`. The adapter never adds a paid fallback for you. Free-tier daily and token limits still apply. One lesson can use more than one request when output needs repair or a fallback model is attempted.
+
+## Structured output and token limits
+
+`AI_OUTPUT_MODE=json_schema` sends a strict JSON Schema. Optional properties become nullable for transport, then optional nulls are removed according to the original schema before normal application validation. Required nulls, unexpected values and broken visual models are not repaired into valid lessons. Provider support for strict schemas varies by model and endpoint. OpenRouter requests require parameter-compatible routing.
+
+`AI_OUTPUT_MODE=json_object` sends the schema in the system instructions and requests JSON mode. This guarantees less than a schema-constrained response; the app still rejects incomplete or unsafe visuals. DeepSeek defaults to this mode, with thinking disabled. OpenCode Console also defaults to JSON mode for compatibility across its different model families. Switching modes is explicit; a schema error never silently disables strict output.
+
+OpenAI uses Chat Completions with `reasoning_effort=none` and `max_completion_tokens`. Choose a model that accepts these settings (the default Luna does). Other compatible providers use `max_tokens`. Gemini retains its native SDK, schema settings and existing model-specific thinking settings.
+
+`AI_MAX_OUTPUT_TOKENS` caps each response at 8192 by default (allowed range 256–32768). Longer SVG illustrations may need a higher cap; higher caps may also hit free-tier token limits. Truncation, refusal, empty content and invalid JSON are failures, never a successful substitute lesson. No paid search, image-generation or other model tools are enabled. Local interaction with an already generated lesson makes no AI request.
+
+## Errors and testing
+
+Missing selected-provider keys and invalid configuration stop before any upstream request. HTTP 401/403 (authentication), 402 (billing), and 429 (quota) stop model failover. Upstream error bodies are not exposed or logged by compatible adapters. Request deadlines remain bounded. Generated lessons save both the provider and model as provenance; older saved lessons remain valid.
+
+Tests simulate HTTP responses and exercise the real application routes without credentials or paid calls. They cover schema translation, optional fields, provider-specific requests, incomplete output, failures, fallbacks and provenance. These tests establish integration behavior; they do not establish live model quality. Test unfamiliar one-line questions with the selected account before judging the results.
+
+References: [OpenAI structured outputs](https://developers.openai.com/api/docs/guides/structured-outputs), [DeepSeek JSON mode](https://api-docs.deepseek.com/guides/json_mode/), [OpenRouter structured outputs](https://openrouter.ai/docs/guides/features/structured-outputs), [Groq structured outputs](https://console.groq.com/docs/structured-outputs), [OpenCode inference](https://opencode.ai/docs/console/api/inference/), [OpenCode Go scope](https://opencode.ai/docs/console/go/#where-can-i-use-it).

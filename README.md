@@ -71,9 +71,9 @@ npm ci
 npm run dev
 ```
 
-Open `http://localhost:3000`. Samples, editing, saving, and sharing work without an AI key. Live generation requires `GEMINI_API_KEY` in `.env` or the deployment environment. Use `.env.example` as a starting point.
+Open `http://localhost:3000`. Samples, editing, saving, and sharing work without an AI key. Live generation requires a server-side provider key in `.env` or the deployment environment. Gemini remains the default. Use `.env.example` as a starting point; see [AI provider setup](docs/ai-providers.md) for OpenAI, DeepSeek, OpenRouter, Groq, and OpenCode Console.
 
-`GEMINI_MODELS` optionally sets a comma-separated list of model IDs in failover order. The defaults use `gemini-3.5-flash-lite`, then `gemini-3.8-flash`. Both require model availability and quota in the deploying account. Never put API keys into frontend variables or commits.
+`GEMINI_MODELS` optionally sets a comma-separated list of model IDs in failover order. The defaults use `gemini-3.5-flash-lite`, then `gemini-3.8-flash`. Both require model availability and quota in the deploying account. `AI_PROVIDER` selects another provider; `AI_MODELS` overrides its models. Keys are isolated by provider, and changing providers never silently spends another provider’s balance. Never put API keys into frontend variables or commits.
 
 ```bash
 npm test        # Unit and local HTTP integration tests; no AI credentials or paid calls
@@ -90,7 +90,8 @@ NODE_ENV=production npm start
 flowchart LR
     Q[Question] --> UI[React workspace]
     UI --> API[Express generation API]
-    API --> AI[Gemini structured explanation]
+    API --> P[Server-side provider adapter]
+    P --> AI[Structured explanation from selected provider]
     AI --> V[Runtime validation and conditional text repair]
     V --> R[Deterministic React renderers]
     R --> UI

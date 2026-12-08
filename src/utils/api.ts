@@ -59,7 +59,8 @@ export async function postJsonWithRetry<T>(
       }
 
       const shouldRetry =
-        attempt < maxAttempts && (isUnexpectedHtml || isTransientStatus);
+        attempt < maxAttempts && (isUnexpectedHtml || isTransientStatus) &&
+        !['MISSING_API_KEY', 'PROVIDER_CONFIG', 'PROVIDER_AUTH', 'PROVIDER_BILLING', 'PROVIDER_QUOTA', 'MODEL_UNAVAILABLE', 'INVALID_GENERATION', 'PROVIDER_REQUEST'].includes(parsed?.code);
       if (shouldRetry) {
         await new Promise((resolve) => setTimeout(resolve, 800 * attempt));
         continue;
