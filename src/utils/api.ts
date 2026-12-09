@@ -1,3 +1,5 @@
+import { requestTimeout } from './generationBudget';
+
 /**
  * Resilient JSON POST helper that guards against transient HTML responses
  * (e.g. proxy 502/504 pages or dev-server reload fallbacks returning "<!doctype html>")
@@ -20,7 +22,7 @@ export async function postJsonWithRetry<T>(
           Accept: 'application/json',
         },
         body: JSON.stringify(payload),
-        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(60000)]) : AbortSignal.timeout(60000),
+        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(requestTimeout(url))]) : AbortSignal.timeout(requestTimeout(url)),
       });
 
       const contentType = (res.headers.get('content-type') || '').toLowerCase();
@@ -60,7 +62,7 @@ export async function postJsonWithRetry<T>(
 
       const shouldRetry =
         attempt < maxAttempts && (isUnexpectedHtml || isTransientStatus) &&
-        !['MISSING_API_KEY', 'PROVIDER_CONFIG', 'PROVIDER_AUTH', 'PROVIDER_BILLING', 'PROVIDER_QUOTA', 'MODEL_UNAVAILABLE', 'INVALID_GENERATION', 'PROVIDER_REQUEST'].includes(parsed?.code);
+        !['MISSING_API_KEY', 'PROVIDER_CONFIG', 'PROVIDER_AUTH', 'PROVIDER_BILLING', 'PROVIDER_QUOTA', 'MODEL_UNAVAILABLE', 'INVALID_GENERATION', 'PROVIDER_REQUEST', 'PROVIDER_TIMEOUT'].includes(parsed?.code);
       if (shouldRetry) {
         await new Promise((resolve) => setTimeout(resolve, 800 * attempt));
         continue;

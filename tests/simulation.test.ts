@@ -1,3 +1,4 @@
+import { withVisualizationPlan } from '../src/utils/visualizationPlan.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
@@ -103,9 +104,13 @@ test('declared invariants reject stretching rigid links and broken conserved tot
   assert.throws(() => simulationSchema.parse(conserved));
 });
 
-test('default geometry, visible scale and planned interactions must agree with their actual renderer', () => {
+test('calculated defaults replace stale authoring coordinates while visible scale and planned capabilities are enforced', () => {
   const mismatch = structuredClone(wave); mismatch.marks[1].cy = 220;
-  assert.throws(() => simulationSchema.parse(mismatch));
+  assert.doesNotThrow(() => simulationSchema.parse(mismatch));
+  const normalized = withVisualizationPlan(wrap(mismatch));
+  assert.equal((normalized.model as typeof wave).marks[1].cy, 180);
+  assert.equal(mismatch.marks[1].cy, 220); // No mutation of the candidate.
+  assert.deepEqual((normalized.model as typeof wave).marks, simulationFrame(wave).marks);
   const tiny = structuredClone(wave); tiny.inputs[1].min = 0.1; tiny.inputs[1].max = 0.5; tiny.inputs[1].step = 0.1; tiny.inputs[1].value = 0.2;
   assert.throws(() => simulationSchema.parse(tiny));
   const doc = { id: 'test', title: 'Test', subtitle: '', cardType: 'interactive', exploration: wrap(wave), createdAt: 1, updatedAt: 1,

@@ -8,7 +8,7 @@ The old generator required a single visual and the general illustration renderer
 
 The new pipeline separates planning from drawing. It identifies essential relationships, a learner action and evidence, chooses a primary toolkit, and plans up to two complementary views. Drawing is restricted to the selected model families; output must preserve the planned views. Simple concepts need no extra view. Existing saved content remains compatible.
 
-The simulation toolkit is generic: an ordered, bounded numeric graph drives shared SVG geometry, controls, playback, readouts and optional charts. Fixed-distance, equality and sum constraints can express rigid links and conserved quantities. A trusted inline slider-crank operation covers a family of mechanisms, with no engine keyword routing or canned engine lesson. All generated content remains declarative data. A single targeted repair can fix a failed exploration within the shared request deadline; it cannot replace continuous motion with snapshots.
+The simulation toolkit is generic: an ordered, bounded numeric graph drives shared SVG geometry, controls, playback, readouts and optional charts. Fixed-distance, equality and sum constraints can express rigid links and conserved quantities. A trusted inline slider-crank operation covers a family of mechanisms, with no engine keyword routing or canned engine lesson. All generated content remains declarative data. A single targeted batch repair can fix all flagged explorations within the shared request deadline; it cannot replace continuous motion with snapshots.
 
 ## What was tested
 
@@ -24,7 +24,7 @@ Live browser checks used the exact short questions below with the configured Ope
 | How does a load balancer work? | Before the separate planner, generated a simulation, but selecting server3 unavailable hid all server bodies/routes. Failed semantic quality despite valid geometry. This case needs a fresh post-planner audit and better domain checks. |
 | How do vaccines work? | Before separate planning, generated a two-condition immune-memory illustration with inspectable parts. State switching worked. Subtitle ended mid-sentence; wording failed polish. This is not clinical guidance or a validated immune simulation. |
 
-OpenAI reasoning was previously disabled. Default reasoning is now low and configurable, with a12288 output-token cap. This can use more time/tokens than the previous none/8192 configuration. Fresh lessons normally make a planning and a rendering request; an eligible repair adds one. Existing50-second total deadline is retained. No interaction with an already loaded lesson calls the AI.
+OpenAI reasoning was previously disabled. Default reasoning is now low and configurable, with a12288 output-token cap. This can use more time/tokens than the previous none/8192 configuration. Fresh lessons normally make a planning and a rendering request; an eligible repair adds one. The initial50-second total deadline was subsequently raised to120 seconds after live boat-engine requests hit the40-second render cutoff; planning/rendering/repair remain bounded and the browser does not automatically repeat explicit provider timeouts. No interaction with an already loaded lesson calls the AI.
 
 ## Limits and next evaluation
 
@@ -38,3 +38,11 @@ OpenAI reasoning was previously disabled. Default reasoning is now low and confi
 - Compare Crystal and a fixed ChatGPT baseline on held-out short prompts across categories, with blinded reviews of correctness, causal visibility, meaningful interaction and layout. Then measure learners' prediction, explanation, delayed recall and transfer. Do not assign an objective quality score without that evaluation.
 
 Reference for the four-stroke context: [NASA Glenn's ideal engine analysis](https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/engine-thermodynamic-analysis/). Geometry is additionally checked by rigid-link invariants, independently of the AI's descriptions.
+
+## API reliability follow-up
+
+Boat-engine requests exposed two separate issues: rendering hit the former40-second cutoff, and a repair of the primary simulation left an independently invalid supporting view unchanged. Generation now has a120-second combined budget (planning20, single-model rendering90, batch repair up to45, all limited by remaining time); the browser waits130 seconds. Explicit provider timeout responses are not automatically retried. One repair request now includes every flagged exploration, rejects missing/duplicate/unexpected targets, preserves valid views, and fully validates the repaired lesson.118 mocked tests pass, including timeout coordination, no duplicate paid request after explicit timeout, and multi-view repair.
+
+A subsequent boat-engine check completed both generation and repair in73.8 seconds but was rejected solely for a stale SVG authoring coordinate (piston.y66 versus computed75). Calculated bindings are now authoritative: validated simulation defaults are canonicalized locally from the same safe evaluator that renders them. This avoids a needless paid repair/rejection without weakening range, finite-value, visible-change, constraint or code-execution guards.
+
+After the timeout, batch-repair and safe-default normalization fixes, a fresh one-line “How does a boat engine work?” request returned HTTP200 in47.846 seconds, with provider=openai, model=gpt-6-luna, a simulation and one supporting view. This verifies the request path and app validation on that attempt, not factual certification or a reliability benchmark.

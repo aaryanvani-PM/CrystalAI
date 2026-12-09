@@ -182,7 +182,7 @@ test('single-model generation gets a longer bounded window while multi-model fai
       const address = server.address(); assert.ok(address && typeof address !== 'string');
       const result: Response = await fetch(`http://127.0.0.1:${address.port}/api/infographic/generate`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: 'How does compound interest grow?' }) });
       assert.equal(result.status, 200);
-      const expected = models === 'one' ? 40000 : 20000;
+      const expected = models === 'one' ? 90000 : 40000;
       assert.ok(timeout > expected - 1000 && timeout <= expected);
     } finally { await new Promise<void>(resolve => server.close(() => resolve())); fs.rmSync(dir, { recursive: true, force: true }); }
   }

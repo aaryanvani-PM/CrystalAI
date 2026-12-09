@@ -52,11 +52,6 @@ export const simulationSchema = z.strictObject({
     const variants: Record<string, number>[] = [{}];
     for (let mask = 0; mask < 2 ** secondary.length; mask++) variants.push(Object.fromEntries(secondary.map((i, bit) => [i.id, mask & (1 << bit) ? i.max : i.min])));
     const baseline = simulationFrame(model as SimulationModel);
-    for (const binding of model.bindings) {
-      const authored = marks.get(binding.markId)!, computed = baseline.marks.find(mark => mark.id === binding.markId)!;
-      const original = authored[binding.property] ?? (binding.property === 'opacity' ? 1 : undefined);
-      if (original === undefined || Math.abs(computed[binding.property]! - original) > (binding.property === 'opacity' ? 0.01 : 1)) fail(`Initial geometry disagrees with its binding: ${binding.markId}.${binding.property}, authored=${original}, calculated=${computed[binding.property]}. Set the authored mark to its computed default and keep the intended diagram scale consistent.`);
-    }
     const first = baseline.marks.filter(m => m.type !== 'text');
     let changed = false;
     for (const variant of variants) for (let i = 0; i <= 80; i++) {

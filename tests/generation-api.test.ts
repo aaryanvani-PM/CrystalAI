@@ -404,8 +404,8 @@ test('continuous generation repairs only the invalid exploration and preserves c
     }
     assert.match(contents, /VALIDATION REPAIR/);
     assert.ok(!contents.includes('A different oscillation'));
-    assert.ok(config.responseSchema.properties.model);
-    return { text: JSON.stringify(wrap(crank)) };
+    assert.ok(config.responseSchema.properties.repairs);
+    return { text: JSON.stringify({ repairs: [{ index: -1, exploration: wrap(crank) }] }) };
   }) as any }, async url => {
     const response = await post(url, { prompt: 'How does a reciprocating mechanism work?' });
     assert.equal(response.status, 200);
@@ -454,4 +454,27 @@ test('planning errors stop generation and a plan cannot be silently downgraded t
     }) as any }, async url => { assert.equal((await post(url, { prompt: 'Explain movement.' })).status, 502); });
     assert.equal(calls, malformed ? 1 : 3); // One plan, then the two configured renderer attempts.
   }
+});
+
+test('one repair request fixes invalid primary and supporting views together', async () => {
+  const { crank, wave } = await import('./fixtures/simulationModels.ts');
+  const wrap = (model: any) => ({ title: 'Inspect motion', question: 'What moves and what remains fixed?', assumptions: ['Idealized geometry.'], example: { title: 'A connected mechanism', context: 'Follow its positions through a cycle.' }, model });
+  const data = candidate(); data.teachingPlan!.interaction = 'continuous';
+  const invalidCrank = structuredClone(crank); invalidCrank.values.find(v => v.id === 'displacement')!.args = ['angle', 30, 120];
+  const invalidWave = structuredClone(wave); invalidWave.constraints = [{ kind: 'equal', args: ['amplitude', 50], expected: 0, tolerance: 0.01 }];
+  data.exploration = wrap(invalidCrank);
+  data.supportingViews = [{ id: 'other', title: 'Another motion', purpose: 'comparison', why: 'Compare the two relationships.', exploration: wrap(invalidWave) }];
+  let calls = 0;
+  await withApi({ hasApiKey: () => true, generate: (async (_model: string, contents: string, config: any) => {
+    calls++;
+    if (calls === 1) return { text: JSON.stringify(data) };
+    assert.equal(config.responseSchema.properties.repairs.minItems, '2');
+    assert.match(contents, /Correct EVERY/);
+    return { text: JSON.stringify({ repairs: [{ index: 0, exploration: wrap(wave) }, { index: -1, exploration: wrap(crank) }] }) };
+  }) as any }, async url => {
+    const response = await post(url, { prompt: 'How does a boat engine work?' });
+    assert.equal(response.status, 200);
+    const result = await response.json(); assert.equal(result.supportingViews.length, 1); assert.equal(result.exploration.model.kind, 'simulation');
+  });
+  assert.equal(calls, 2);
 });

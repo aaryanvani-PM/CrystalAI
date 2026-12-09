@@ -1,3 +1,4 @@
+import { simulationFrame } from './simulation';
 import type { InteractiveExploration } from '../types/infographic';
 
 type Kind = InteractiveExploration['model']['kind'];
@@ -39,7 +40,8 @@ export function planVisualization(exploration: InteractiveExploration): Visualiz
 }
 export function withVisualizationPlan(exploration: InteractiveExploration): InteractiveExploration {
   // Derive capabilities from trusted toolkit metadata, never from model-written code.
-  return { ...exploration, plan: planVisualization(exploration) };
+  const normalized = exploration.model.kind === 'simulation' ? { ...exploration, model: { ...exploration.model, marks: simulationFrame(exploration.model).marks } } : exploration;
+  return { ...normalized, plan: planVisualization(normalized) };
 }
 export function planningInstruction(topic: string) {
   const required = /compound interest|compounding interest|interest[- ]on[- ]interest/i.test(topic) ? 'compound-interest'

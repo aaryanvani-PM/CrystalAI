@@ -12,7 +12,7 @@ export const SynthesisLoadingState: React.FC<{ promptText?: string }> = ({ promp
       <Loader2 aria-hidden="true" className="w-7 h-7 animate-spin text-blue-400" />
       <h3 className="text-lg font-semibold">Creating your visual explanation</h3>
       {promptText && <p className="text-sm text-zinc-400 max-w-lg">{promptText}</p>}
-      <p className="text-xs text-zinc-500">{elapsed < 15 ? 'Planning the experiment and complementary views to show how it works.' : 'Still waiting for the AI service. Your previous visual is safe.'}</p>
+      <p className="text-xs text-zinc-500">{elapsed < 15 ? 'Planning the experiment and complementary views to show how it works.' : 'Complex lessons can take up to two minutes. Your previous visual is safe.'}</p>
     </div>
   );
 };
