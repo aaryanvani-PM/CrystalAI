@@ -1,3 +1,4 @@
+import { SimulationExploration } from './SimulationExploration';
 import { IllustrationExploration } from './IllustrationExploration';
 import { InterfaceExploration } from './InterfaceExploration';
 import { FinancialExploration } from './FinancialExploration';
@@ -24,7 +25,8 @@ export function ExamplePlayground({ exploration }: { exploration: InteractiveExp
   const explore = () => setStep(null);
   const initial = preset?.frame.model || model;
   let visual: React.ReactNode;
-  if (model.kind === 'illustration') visual = <IllustrationExploration model={model} />;
+  if (model.kind === 'simulation') visual = <SimulationExploration model={model} />;
+  else if (model.kind === 'illustration') visual = <IllustrationExploration model={model} />;
   else if (model.kind === 'interface') visual = <InterfaceExploration model={model} />;
   else if (model.kind === 'loan' || model.kind === 'inflation' || model.kind === 'budget') visual = <FinancialExploration model={model} />;
   else if (model.kind === 'dice') visual = <DiceExploration model={model} />;

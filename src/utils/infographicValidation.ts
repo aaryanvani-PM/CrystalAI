@@ -74,6 +74,8 @@ const cardObjectSchema = z.object({
   reviewedOn: z.iso.date().optional(),
   basics: conceptBasicsSchema.optional(),
   exploration: explorationSchema.optional(),
+  teachingPlan: z.strictObject({ interaction: z.enum(['continuous', 'discrete', 'calculated', 'decision', 'interface']).optional(), goal: z.string().min(1).max(180), learnerAction: z.string().min(1).max(180), evidence: z.string().min(1).max(180), transferQuestion: z.string().min(1).max(180) }).optional(),
+  supportingViews: z.array(z.strictObject({ id: z.string().min(1).max(48), title: z.string().min(1).max(60), purpose: z.enum(['context', 'comparison', 'mechanism']), why: z.string().min(1).max(180), exploration: explorationSchema })).max(2).optional(),
   id: text, title: text, subtitle: z.string(),
   cardType: z.enum(['interactive', 'flow', 'stepper-pipeline', 'scenario-area', 'dynamic-slider-schedule']),
   flowConfig: flow.optional(), pipelineConfig: pipeline.optional(), sliderConfig: slider.optional(),
@@ -86,6 +88,13 @@ const cardObjectSchema = z.object({
 });
 
 function validateCard(value: z.infer<typeof cardObjectSchema>, ctx: z.RefinementCtx) {
+  const views = value.supportingViews || [];
+  const interaction = value.teachingPlan?.interaction, kind = value.exploration?.model.kind;
+  const supported = interaction === 'continuous' ? ['simulation', 'queue'] : interaction === 'decision' ? ['poker-decision'] : interaction === 'interface' ? ['interface'] : interaction === 'discrete' ? ['illustration', 'states', 'events', 'scenarios'] : ['compound-interest', 'decay', 'proportional', 'ratio', 'representation', 'loan', 'inflation', 'budget', 'dice', 'simulation'];
+  if (interaction && kind && !supported.includes(kind)) ctx.addIssue({ code: 'custom', path: ['teachingPlan', 'interaction'], message: 'The primary renderer must support the planned interaction. Continuous motion cannot be delivered as fixed illustration states.' });
+  if (new Set(views.map(v => v.id)).size !== views.length) ctx.addIssue({ code: 'custom', path: ['supportingViews'], message: 'Supporting views need unique identities.' });
+  const signatures = [value.exploration, ...views.map(v => v.exploration)].filter(Boolean).map(e => JSON.stringify(e!.model));
+  if (new Set(signatures).size !== signatures.length) ctx.addIssue({ code: 'custom', path: ['supportingViews'], message: 'Supporting views must add a different representation or relationship.' });
   if (value.cardType === 'interactive') {
     if (!value.exploration) ctx.addIssue({ code: 'custom', path: ['exploration'], message: 'An interactive lesson needs an exploration.' });
   } else {

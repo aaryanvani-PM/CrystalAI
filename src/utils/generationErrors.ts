@@ -1,4 +1,7 @@
-export class InvalidGenerationError extends Error {}
+export class InvalidGenerationError extends Error {
+  visualIssues?: Array<{ path: Array<string | number>; code: string; message?: string }>;
+  repairableGraph?: boolean;
+}
 export class ProviderConfigurationError extends Error {}
 
 export function generationFailure(error: any) {
@@ -6,7 +9,7 @@ export function generationFailure(error: any) {
   const message = String(error?.message || '').toLowerCase();
   if (error instanceof ProviderConfigurationError) return { status: 503, code: 'PROVIDER_CONFIG', error: 'AI generation settings are incomplete. The app owner needs to check the provider configuration.' };
   if (status === 402) return { status: 503, code: 'PROVIDER_BILLING', error: 'The AI provider requires available credits or billing setup. The app owner needs to check the provider account.' };
-  if (error instanceof InvalidGenerationError) return { status: 502, code: 'INVALID_GENERATION', error: 'The AI returned an incomplete visual. Your previous work is safe. Try a simpler question or generate again.' };
+  if (error instanceof InvalidGenerationError) return { status: 502, code: 'INVALID_GENERATION', error: 'The AI returned an incomplete visual. Your previous work is safe. Try generating again.' };
   if (status === 401 || status === 403 || message.includes('api_key') || message.includes('permission_denied')) return { status: 503, code: 'PROVIDER_AUTH', error: 'AI generation is not configured correctly. The app owner needs to check the selected AI provider’s key and permissions.' };
   if (status === 429 || message.includes('resource_exhausted')) return { status: 429, code: 'PROVIDER_QUOTA', error: 'The AI service has reached its request or usage limit. Please try again later.' };
   if (status === 404 || message.includes('not found') || message.includes('not supported')) return { status: 503, code: 'MODEL_UNAVAILABLE', error: 'The configured AI models are unavailable. The app owner needs to check the model settings.' };

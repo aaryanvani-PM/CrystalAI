@@ -1,3 +1,5 @@
+import { actualLearnerAction } from '../utils/visualizationPlan';
+import { SupportingViews } from './SupportingViews';
 import { ConceptReferences } from './ConceptReferences';
 import React, { useState, useEffect } from 'react';
 import { MinimalInfographicData } from '../types/infographic';
@@ -222,7 +224,10 @@ export const InfographicCanvas: React.FC<Props> = ({
           {data.references?.length ? 'Curated example · Simplified model; see assumptions and sources.' : <>{data.generationInfo?.origin === 'ai' ? 'AI-generated lesson' : 'Example lesson'} · Illustrative inputs; review AI-written claims.</>}
         </p>
         <ConceptBasics basics={data.basics} onGenerate={onExplainBasics} />
+        {data.teachingPlan && <p className="text-sm leading-relaxed text-zinc-300"><span className="text-emerald-200">Try this: </span>{actualLearnerAction(data.exploration) || data.teachingPlan.learnerAction}</p>}
         <ExplorationPanel data={data} onGenerate={onAddExploration} />
+        <SupportingViews data={data} />
+        {data.teachingPlan && <details className="rounded-xl border border-zinc-800 p-4 text-sm text-zinc-300"><summary className="cursor-pointer text-emerald-200">Can you use what you learned?</summary><p className="mt-3">{data.teachingPlan.transferQuestion}</p><p className="mt-2 text-xs text-zinc-400">Look for this evidence: {data.teachingPlan.evidence}</p></details>}
         <ConceptReferences data={data} />
         {data.explanation && (
           <details aria-label="Explanation overview" className="rounded-xl border border-zinc-800 p-3 space-y-3">

@@ -2,7 +2,7 @@ import { z } from 'zod';
 const number = z.number().finite().min(-10000).max(10000);
 const positive = z.number().finite().min(0).max(10000);
 const color = z.string().regex(/^(?:#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|none)$/);
-const mark = z.strictObject({
+export const vectorMarkSchema = z.strictObject({
   id: z.string().min(1).max(48), type: z.enum(['rect', 'circle', 'ellipse', 'line', 'path', 'text']),
   x: number.optional(), y: number.optional(), width: positive.optional(), height: positive.optional(), rx: positive.optional(),
   cx: number.optional(), cy: number.optional(), r: positive.optional(), ry: positive.optional(), x2: number.optional(), y2: number.optional(),
@@ -16,7 +16,7 @@ const mark = z.strictObject({
 });
 export const illustrationSchema = z.strictObject({
   kind: z.literal('illustration'), width: z.number().min(200).max(1200), height: z.number().min(160).max(1000), controlLabel: z.string().min(1).max(48),
-  states: z.array(z.strictObject({ id: z.string().min(1).max(48), label: z.string().min(1).max(32), caption: z.string().min(1).max(180), marks: z.array(mark).min(3).max(100) })).min(2).max(6),
+  states: z.array(z.strictObject({ id: z.string().min(1).max(48), label: z.string().min(1).max(32), caption: z.string().min(1).max(180), marks: z.array(vectorMarkSchema).min(3).max(100) })).min(2).max(6),
   parts: z.array(z.strictObject({ id: z.string().min(1).max(48), label: z.string().min(1).max(40), explanation: z.string().min(1).max(240), markIds: z.array(z.string().min(1).max(48)).min(1).max(24) })).min(2).max(8).optional(),
   practice: z.strictObject({ prompt: z.string().min(1).max(180), targetStateId: z.string().min(1).max(48), reflection: z.string().min(1).max(180), transfer: z.string().min(1).max(180) }).optional(),
 }).superRefine((m, ctx) => {

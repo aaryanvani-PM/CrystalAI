@@ -74,11 +74,13 @@ export function createAIProvider(env: Environment = process.env, dependencies: {
   const apiKey = (env[preset.key] || '').trim();
   const models = (env.AI_MODELS || (id === 'gemini' ? env.GEMINI_MODELS : '') || preset.models).split(',').map(s => s.trim()).filter(Boolean).slice(0, 3);
   const mode = env.AI_OUTPUT_MODE || preset.mode;
-  const maxOutput = Number(env.AI_MAX_OUTPUT_TOKENS || 8192);
+  const maxOutput = Number(env.AI_MAX_OUTPUT_TOKENS || 12288);
+  const reasoningEffort = env.AI_REASONING_EFFORT || 'low';
   const configurationError = !known ? 'AI_PROVIDER is not supported.'
     : !models.length ? 'Set AI_MODELS for the selected provider.'
     : !['json_schema', 'json_object'].includes(mode) ? 'AI_OUTPUT_MODE must be json_schema or json_object.'
-    : !Number.isInteger(maxOutput) || maxOutput < 256 || maxOutput > 32768 ? 'AI_MAX_OUTPUT_TOKENS must be an integer from 256 to 32768.' : undefined;
+    : !Number.isInteger(maxOutput) || maxOutput < 256 || maxOutput > 32768 ? 'AI_MAX_OUTPUT_TOKENS must be an integer from 256 to 32768.'
+    : id === 'openai' && !['none', 'low', 'medium', 'high'].includes(reasoningEffort) ? 'AI_REASONING_EFFORT must be none, low, medium or high.' : undefined;
   const fetcher = dependencies.fetch || fetch;
   let gemini: GoogleGenAI | undefined;
   const provider: AIProvider = {
@@ -107,7 +109,7 @@ export function createAIProvider(env: Environment = process.env, dependencies: {
             response_format: mode === 'json_schema'
               ? { type: 'json_schema', json_schema: { name: 'crystal_visual', strict: true, schema: jsonSchema } }
               : { type: 'json_object' },
-            ...(id === 'openai' ? { max_completion_tokens: maxOutput, reasoning_effort: 'none' } : { max_tokens: maxOutput }),
+            ...(id === 'openai' ? { max_completion_tokens: maxOutput, reasoning_effort: reasoningEffort } : { max_tokens: maxOutput }),
             ...(id === 'deepseek' ? { thinking: { type: 'disabled' } } : {}),
             ...(id === 'openrouter' && mode === 'json_schema' ? { provider: { require_parameters: true } } : {}),
           };

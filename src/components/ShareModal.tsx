@@ -93,7 +93,7 @@ export const ShareModal: React.FC<Props> = ({ isOpen, onClose, data }) => {
           <div className="flex items-start gap-3 p-3.5 rounded-xl border border-slate-800 bg-slate-900/40">
             <Users className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
             <p className="text-slate-300 leading-relaxed">
-              Anyone with this link can view the lesson snapshot and its saved views. It includes {1 + (data.lesson?.scenes.filter(scene => scene.content).length || 0)} of 4 views; creating missing views requires AI generation on this server.
+              Anyone with this link can view the lesson snapshot, its main experiment, and {data.supportingViews?.length || 0} supporting views. Saved legacy views are included. Playback and practice notes start fresh when the snapshot opens.
             </p>
           </div>
 

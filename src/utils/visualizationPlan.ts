@@ -15,6 +15,7 @@ export interface VisualizationPlan {
  * No expressions, component names, event handlers or executable code cross this boundary.
  */
 const toolkit: Record<Kind, Omit<VisualizationPlan, 'version' | 'objective' | 'representation'>> = {
+  simulation: { relationship: 'Linked geometry and readouts follow an authored mathematical relationship; domain claims still need review.', controls: ['Adjust inputs', 'Scrub timeline', 'Play or pause', 'Playback speed', 'Predict and test', 'Reset'], observations: ['Continuous motion', 'Shared relationships', 'Stage changes', 'Linked readouts'], evaluation: 'schematic' },
   illustration: { relationship: 'Compare illustrated conditions, predict a change and inspect the visible evidence.', controls: ['Condition selection', 'Compare conditions', 'Prediction and reflection', 'Play or pause steps', 'Reset'], observations: ['Spatial relationships', 'Visible changes', 'Before and after'], evaluation: 'schematic' },
   interface: { relationship: 'Interact with actual text, documents, requests or cached content.', controls: ['Inputs', 'Actions', 'Reset'], observations: ['Working interface', 'Local results'], evaluation: 'schematic' },
   loan: { relationship: 'Interest rate and duration change payments and remaining principal.', controls: ['Principal', 'Rate', 'Years', 'Inspect month'], observations: ['Payment', 'Balance', 'Interest'], evaluation: 'calculated' },
@@ -44,5 +45,12 @@ export function planningInstruction(topic: string) {
   const required = /compound interest|compounding interest|interest[- ]on[- ]interest/i.test(topic) ? 'compound-interest'
     : /\bpoker\b|\bpot odds\b/i.test(topic) ? 'poker-decision'
     : /delimitation|redistricting|constituency boundar/i.test(topic) ? 'representation' : undefined;
-  return `CONCEPT PLANNING: Identify the learning objective, relationship, controllable inputs and visible observations before choosing model parameters. ${required ? `This topic requires the ${required} model.` : 'For throughput, resource contention or backlogs use queue; use working interfaces for software experiences and concept-specific illustration geometry for physical or spatial mechanisms. For choices and trade-offs, draw the resource and competing uses directly. Use schematic states only when actor connections are themselves the subject. Prefer loan, inflation, budget and dice for their supported mathematics.'} The server attaches a versioned visualization plan from the chosen toolkit capabilities after validation. Never invent execution logic or formulas.`;
+  return `CONCEPT PLANNING: Identify the learning objective, relationship, controllable inputs and visible observations before choosing model parameters. ${required ? `This topic requires the ${required} model.` : 'For continuous mechanisms or mathematical relationships use simulation with linked values and geometry; for throughput, resource contention or backlogs use queue; use working interfaces for software experiences and concept-specific illustration geometry for physical or spatial mechanisms. For choices and trade-offs, draw the resource and competing uses directly. Use schematic states only when actor connections are themselves the subject. Prefer loan, inflation, budget and dice for their supported mathematics.'} The server attaches a versioned visualization plan from the chosen toolkit capabilities after validation. Choose the learner action and observable evidence; complementary supporting views may cover missing context or contrasts. Use only the supported declarative relationships, never executable code.`;
+}
+
+/** User instructions come from controls that actually exist, not model-promised gestures. */
+export function actualLearnerAction(exploration?: InteractiveExploration): string | undefined {
+  if (exploration?.model.kind === 'simulation') return 'Adjust the sliders, then play, pause, or scrub through the process. Predict a change and test it below.';
+  if (exploration?.model.kind === 'illustration') return 'Choose a condition, inspect the parts, and compare what changes. Make a prediction before testing another condition.';
+  return undefined;
 }

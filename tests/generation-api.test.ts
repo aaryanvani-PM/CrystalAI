@@ -20,6 +20,8 @@ const candidate = () => {
     { id: 'complete', label: 'Complete', caption: 'The lender can begin review.', objects: [{ id: 'docs', status: 'active', count: 1, note: 'Provided' }, { id: 'lender', status: 'active', count: 1, note: 'Review proceeds' }], connections: [{ from: 'docs', to: 'lender', label: 'supports review', active: true }] },
     { id: 'missing', label: 'Missing', caption: 'Review waits for the missing documents.', objects: [{ id: 'docs', status: 'inactive', count: 0, note: 'Missing' }, { id: 'lender', status: 'blocked', count: 1, note: 'Waiting' }], connections: [{ from: 'docs', to: 'lender', label: 'supports review', active: false }] },
   ] } };
+  data.teachingPlan = { interaction: 'discrete', goal: 'Understand review prerequisites.', learnerAction: 'Remove a document.', evidence: 'Review waits for the missing document.', transferQuestion: 'What else could delay review?' };
+  data.supportingViews = [];
   return data;
 };
 async function withApi(options: Parameters<typeof createApp>[0], check: (url: string) => Promise<void>) {
@@ -27,7 +29,7 @@ async function withApi(options: Parameters<typeof createApp>[0], check: (url: st
   // User .env settings must never change test model counts or enable paid calls.
   const provider = createAIProvider({});
   provider.generate = async () => { throw new Error('Unexpected unmocked provider call in a test.'); };
-  const app = createApp({ provider, ...options, storageDirectory });
+  const app = createApp({ provider, designConcept: async () => undefined, ...options, storageDirectory });
   const server: Server = await new Promise(resolve => { const running = app.listen(0, '127.0.0.1', () => resolve(running)); });
   try {
     const address = server.address();
@@ -137,7 +139,7 @@ test('new visual lessons must include an interactive experiment', async () => {
   });
 });
 
-test('generation combines meaning, mechanism and example in one validated visual', async () => {
+test('generation plans a focused visual and permits bounded complementary views', async () => {
   let calls = 0;
   await withApi({ hasApiKey: () => true, generate: (async (_model: string, contents: string, config: any) => {
     calls++;
@@ -145,7 +147,9 @@ test('generation combines meaning, mechanism and example in one validated visual
     assert.equal(schema.properties.views, undefined);
     assert.equal(schema.properties.lessonPlan, undefined);
     assert.ok(schema.properties.exploration.properties.example);
-    assert.match(contents, /ONE coherent visual explanation/);
+    assert.match(contents, /complementary supportingViews/);
+    assert.ok(schema.properties.teachingPlan);
+    assert.equal(schema.properties.supportingViews.maxItems, undefined); // Compact transport strips array bounds; runtime still enforces them.
     assert.match(contents, /same accessible level for everyone/);
     assert.ok(!contents.includes('Reader level: advanced'));
     const data = candidate();
@@ -195,7 +199,7 @@ test('new electoral-boundary overviews require a population visual and retain it
   const data = candidate(); data.basics!.term = 'Delimitation';
   const visual = { kind: 'representation', districts: [{ name: 'Alpha', population: 10000 }, { name: 'Beta', population: 50000 }] };
   let calls = 0;
-  await withApi({ hasApiKey: () => true, generate: (async () => ({ text: JSON.stringify(++calls === 1 ? data : { ...data, basics: { ...data.basics, visual }, exploration: { ...data.exploration, model: visual } }) })) as any }, async url => {
+  await withApi({ hasApiKey: () => true, generate: (async () => ({ text: JSON.stringify(++calls === 1 ? data : { ...data, teachingPlan: { ...data.teachingPlan, interaction: 'calculated' }, basics: { ...data.basics, visual }, exploration: { ...data.exploration, model: visual } }) })) as any }, async url => {
     const response = await post(url, { prompt: 'Explain electoral delimitation' });
     assert.equal(response.status, 200); assert.deepEqual((await response.json()).basics.visual, visual);
   });
@@ -324,7 +328,7 @@ test('poker generation plans the lesson, decodes data, and persists a validated 
     assert.match(contents, /CONCEPT PLANNING/);
     assert.match(contents, /requires the poker-decision model/);
     assert.ok(config.responseJsonSchema.properties.exploration.properties.model.properties.kind.enum.includes('poker-decision'));
-    const data = structuredClone(POKER_EXAMPLE);
+    const data = { ...structuredClone(POKER_EXAMPLE), teachingPlan: { ...candidate().teachingPlan!, interaction: 'decision' as const }, supportingViews: [] };
     const { kind, ...parameters } = data.exploration!.model;
     (data.exploration as any).model = { kind, parameters: JSON.stringify(parameters) };
     return { text: JSON.stringify(data) };
@@ -355,7 +359,7 @@ test('system-design generation can select the same queue toolkit used for other 
   await withApi({ hasApiKey: () => true, generate: (async (_model: string, contents: string, config: any) => {
     assert.match(contents, /resource contention or backlogs use queue/);
     assert.ok(config.responseJsonSchema.properties.exploration.properties.model.properties.kind.enum.includes('queue'));
-    return { text: JSON.stringify(SYSTEM_DESIGN_EXAMPLE) };
+    return { text: JSON.stringify({ ...SYSTEM_DESIGN_EXAMPLE, teachingPlan: { ...candidate().teachingPlan, interaction: 'continuous' }, supportingViews: [] }) };
   }) as any }, async url => {
     const response = await post(url, { prompt: 'Explain system design queues and scaling' });
     assert.equal(response.status, 200);
@@ -380,4 +384,74 @@ test('all curated templates share and reload their reviewed sources and model pl
     }
   });
   assert.equal(calls, 0);
+});
+
+test('continuous generation repairs only the invalid exploration and preserves complementary content', async () => {
+  const { crank, wave } = await import('./fixtures/simulationModels.ts');
+  const data = candidate();
+  data.teachingPlan!.interaction = 'continuous';
+  const wrap = (model: any) => ({ title: 'Inspect linked motion', question: 'How do the parts stay connected?', assumptions: ['Idealized geometry.'], example: { title: 'A rigid linkage', context: 'Move the same connected parts.' }, model });
+  data.exploration = wrap(structuredClone(crank));
+  (data.exploration.model as typeof crank).values.find(v => v.id === 'displacement')!.args = ['angle', 30, 120];
+  data.supportingViews = [{ id: 'comparison', title: 'A different oscillation', purpose: 'comparison', why: 'Compare a sinusoidal displacement.', exploration: wrap(wave) }];
+  let calls = 0;
+  await withApi({ hasApiKey: () => true, generate: (async (_model: string, contents: string, config: any) => {
+    calls++;
+    if (calls === 1) {
+      const schema = config.responseJsonSchema;
+      assert.equal(Object.keys(schema.properties)[0], 'teachingPlan');
+      return { text: JSON.stringify(data) };
+    }
+    assert.match(contents, /VALIDATION REPAIR/);
+    assert.ok(!contents.includes('A different oscillation'));
+    assert.ok(config.responseSchema.properties.model);
+    return { text: JSON.stringify(wrap(crank)) };
+  }) as any }, async url => {
+    const response = await post(url, { prompt: 'How does a reciprocating mechanism work?' });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.exploration.model.kind, 'simulation');
+    assert.equal(body.supportingViews[0].title, 'A different oscillation');
+    assert.equal(body.supportingViews[0].exploration.plan.representation, 'simulation');
+    const shared = await fetch(`${url}/api/share`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: body }) });
+    assert.equal(shared.status, 200);
+  });
+  assert.equal(calls, 2);
+});
+
+test('fresh generation plans first and restricts drawing to the selected cross-topic capabilities', async () => {
+  const { designConcept } = await import('../src/server/conceptDesign.ts');
+  const { crank, wave } = await import('./fixtures/simulationModels.ts');
+  const design = { interaction: 'continuous', primaryKind: 'simulation', goal: 'Understand linked motion.', learnerAction: 'Scrub the angle.', evidence: 'The rod stays the same length.', transferQuestion: 'Could the linkage pump water?', relationships: ['Rotation moves a slider.', 'A rigid rod keeps its length.'], supporting: [{ kind: 'simulation', purpose: 'comparison', question: 'How does a sinusoid differ?' }] };
+  const wrap = (model: any) => ({ title: 'Compare motion', question: 'How do positions change?', assumptions: ['Ideal geometry.'], example: { title: 'A linkage', context: 'Rotate the same connected parts.' }, model });
+  let calls = 0;
+  await withApi({ designConcept, hasApiKey: () => true, generate: (async (_model: string, contents: string, config: any) => {
+    calls++;
+    if (calls === 1) { assert.ok(config.responseSchema.properties.primaryKind); assert.match(contents, /full scope/); return { text: JSON.stringify(design) }; }
+    assert.match(contents, /APPROVED CONCEPT DESIGN/);
+    const data = candidate(); data.exploration = wrap(crank);
+    data.supportingViews = [{ id: 'comparison', purpose: 'comparison', title: 'Compare oscillation', why: 'The two movements differ.', exploration: wrap(wave) }];
+    return { text: JSON.stringify(data) };
+  }) as any }, async url => {
+    const response = await post(url, { prompt: 'How does a reciprocating mechanism work?' });
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.teachingPlan.interaction, 'continuous');
+    assert.equal(result.teachingPlan.goal, design.goal);
+    assert.equal(result.supportingViews.length, 1);
+  });
+  assert.equal(calls, 2);
+});
+
+test('planning errors stop generation and a plan cannot be silently downgraded to fixed pictures', async () => {
+  const { designConcept } = await import('../src/server/conceptDesign.ts');
+  for (const malformed of [true, false]) {
+    let calls = 0;
+    await withApi({ designConcept, hasApiKey: () => true, generate: (async () => {
+      calls++;
+      if (calls === 1) return { text: JSON.stringify(malformed ? { primaryKind: 'execute-code' } : { interaction: 'continuous', primaryKind: 'simulation', goal: 'Motion.', learnerAction: 'Scrub.', evidence: 'Moves.', transferQuestion: 'Why?', relationships: ['Connected motion.'], supporting: [] }) };
+      return { text: JSON.stringify(candidate()) };
+    }) as any }, async url => { assert.equal((await post(url, { prompt: 'Explain movement.' })).status, 502); });
+    assert.equal(calls, malformed ? 1 : 3); // One plan, then the two configured renderer attempts.
+  }
 });

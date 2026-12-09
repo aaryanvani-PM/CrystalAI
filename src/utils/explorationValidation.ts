@@ -1,3 +1,4 @@
+import { simulationSchema } from './simulationValidation';
 import { illustrationSchema, interfaceSchema, loanSchema, inflationSchema, budgetSchema, diceSchema } from './visualLabValidation';
 import { z } from 'zod';
 import type { InteractiveExploration } from '../types/infographic';
@@ -49,15 +50,15 @@ const poker = z.strictObject({ kind: z.literal('poker-decision'), initialPot: bo
 });
 const visualizationPlanSchema = z.strictObject({
   version: z.literal(1), objective: sentence,
-  representation: z.enum(['illustration', 'interface', 'loan', 'inflation', 'budget', 'dice', 'compound-interest', 'poker-decision', 'queue', 'decay', 'proportional', 'ratio', 'events', 'representation', 'states', 'scenarios']),
+  representation: z.enum(['simulation', 'illustration', 'interface', 'loan', 'inflation', 'budget', 'dice', 'compound-interest', 'poker-decision', 'queue', 'decay', 'proportional', 'ratio', 'events', 'representation', 'states', 'scenarios']),
   relationship: sentence, controls: z.array(short).min(1).max(8), observations: z.array(short).min(1).max(8), evaluation: z.enum(['calculated', 'schematic']),
 });
 export const explorationSchema = z.object({
   plan: visualizationPlanSchema.optional(),
   title: z.string().trim().min(1).max(72), question: sentence, assumptions: z.array(sentence).min(1).max(4),
   example: z.object({ title: short.max(60), context: sentence.max(160) }).optional(),
-  model: z.discriminatedUnion('kind', [compound, decay, proportional, scenarios, representationVisualSchema, ratio, events, states, poker, queue, illustrationSchema, interfaceSchema, loanSchema, inflationSchema, budgetSchema, diceSchema]),
+  model: z.discriminatedUnion('kind', [compound, decay, proportional, scenarios, representationVisualSchema, ratio, events, states, poker, queue, simulationSchema, illustrationSchema, interfaceSchema, loanSchema, inflationSchema, budgetSchema, diceSchema]),
 }).superRefine((e, ctx) => {
-  if (e.plan && (e.plan.representation !== e.model.kind || e.plan.evaluation !== (['states', 'scenarios', 'illustration', 'interface'].includes(e.model.kind) ? 'schematic' : 'calculated'))) ctx.addIssue({ code: 'custom', path: ['plan'], message: 'Plan must match the renderer and calculation mode.' });
+  if (e.plan && (e.plan.representation !== e.model.kind || e.plan.evaluation !== (['states', 'scenarios', 'illustration', 'interface', 'simulation'].includes(e.model.kind) ? 'schematic' : 'calculated'))) ctx.addIssue({ code: 'custom', path: ['plan'], message: 'Plan must match the renderer and calculation mode.' });
 });
 export function parseExploration(value: unknown): InteractiveExploration { return explorationSchema.parse(value) as InteractiveExploration; }

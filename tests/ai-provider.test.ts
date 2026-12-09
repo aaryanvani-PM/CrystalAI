@@ -45,7 +45,7 @@ test('strict schemas translate nested optional fields, array constraints, and mo
   const illustrated = { model: { kind: 'illustration', states: [{ marks: [{ id: 'dot', type: 'circle', cx: 10, cy: 20, r: 5, fill: '#fff', stroke: null, strokeWidth: null, opacity: null }] }] } };
   const restored = restoreOptionalFields(illustrated, EXPLORATION_RESPONSE_SCHEMA);
   assert.deepEqual(restored.model.states[0].marks[0], { id: 'dot', type: 'circle', cx: 10, cy: 20, r: 5, fill: '#fff' });
-  const shapes = strictOutputSchema(EXPLORATION_RESPONSE_SCHEMA).properties.model.anyOf[0].properties.states.items.properties.marks.items.anyOf;
+  const shapes = strictOutputSchema(EXPLORATION_RESPONSE_SCHEMA).properties.model.anyOf.find((branch: any) => branch.properties.kind.enum.includes('illustration')).properties.states.items.properties.marks.items.anyOf;
   assert.equal(shapes.length, 6);
   assert.equal(shapes.find((s: any) => s.properties.type.enum[0] === 'circle').properties.d, undefined);
   assert.equal(strictOutputSchema(EXPLORATION_RESPONSE_SCHEMA).properties.example.properties.context.maxLength, 160);
@@ -60,7 +60,7 @@ test('OpenAI transport sends the schema, bounded output and server-side credenti
     assert.equal(init!.redirect, 'error'); assert.ok(init!.signal);
     const body = JSON.parse(init!.body as string);
     assert.equal(body.model, 'gpt-6-luna'); assert.equal(body.max_completion_tokens, 4096);
-    assert.equal(body.reasoning_effort, 'none'); assert.equal(body.max_tokens, undefined);
+    assert.equal(body.reasoning_effort, 'low'); assert.equal(body.max_tokens, undefined);
     assert.equal(body.response_format.json_schema.strict, true);
     assert.equal(body.response_format.json_schema.schema.additionalProperties, false);
     assert.equal(body.messages[1].content, 'Why do tides happen?');
@@ -83,7 +83,7 @@ test('compatible transports use their own endpoint, key, model and structured-ou
       assert.equal(url, endpoint);
       const body = JSON.parse(init!.body as string);
       assert.equal(body.model, model); assert.equal(body.response_format.type, mode);
-      assert.equal(body.max_tokens, 8192); assert.equal(body.max_completion_tokens, undefined);
+      assert.equal(body.max_tokens, 12288); assert.equal(body.max_completion_tokens, undefined);
       if (mode === 'json_object') assert.match(body.messages[0].content, /JSON Schema exactly/);
       if (id === 'deepseek') assert.equal(body.thinking.type, 'disabled');
       if (id === 'openrouter') assert.equal(body.provider.require_parameters, true);
@@ -131,7 +131,7 @@ test('all generation routes stop on billing failure instead of trying another mo
   let calls = 0;
   const provider = createAIProvider({ AI_PROVIDER: 'deepseek', DEEPSEEK_API_KEY: 'test', AI_MODELS: 'first,second' }, { fetch: (async () => { calls++; return new Response('private provider message', { status: 402 }); }) as typeof fetch });
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crystal-billing-'));
-  const server = createApp({ provider, storageDirectory: dir }).listen(0, '127.0.0.1');
+  const server = createApp({ provider, designConcept: async () => undefined, storageDirectory: dir }).listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
   try {
     const address = server.address(); assert.ok(address && typeof address !== 'string');
@@ -145,7 +145,7 @@ test('all generation routes stop on billing failure instead of trying another mo
 
 test('a compatible provider passes through the real generation route and preserves validation and provenance', async () => {
   const sample = structuredClone(SAMPLE_INFOGRAPHICS.find(s => s.id === 'sample-compound-interest')!);
-  const wire = { title: sample.title, subtitle: sample.subtitle, cardType: 'interactive', basics: sample.basics, explanation: sample.explanation, exploration: { ...sample.exploration, model: { kind: 'compound-interest', principal: 1000, annualRate: 5, years: 10, currency: 'USD' } } };
+  const wire = { teachingPlan: { interaction: 'calculated', goal: 'Understand growth.', learnerAction: 'Change the rate.', evidence: 'The curve changes.', transferQuestion: 'What if the rate is zero?' }, supportingViews: [], title: sample.title, subtitle: sample.subtitle, cardType: 'interactive', basics: sample.basics, explanation: sample.explanation, exploration: { ...sample.exploration, model: { kind: 'compound-interest', principal: 1000, annualRate: 5, years: 10, currency: 'USD' } } };
   let calls = 0;
   const provider = createAIProvider({ AI_PROVIDER: 'openai', OPENAI_API_KEY: 'test', AI_MODELS: 'first,second' }, { fetch: (async (_url, init) => {
     calls++;
@@ -155,7 +155,7 @@ test('a compatible provider passes through the real generation route and preserv
     return calls === 1 ? response('{"title":"incomplete"}') : response(wire);
   }) as typeof fetch });
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crystal-provider-'));
-  const app = createApp({ provider, storageDirectory: dir });
+  const app = createApp({ provider, designConcept: async () => undefined, storageDirectory: dir });
   const server = app.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
   try {
@@ -174,9 +174,9 @@ test('single-model generation gets a longer bounded window while multi-model fai
   for (const models of ['one', 'one,two']) {
     let timeout = 0;
     const provider = createAIProvider({ AI_PROVIDER: 'openai', OPENAI_API_KEY: 'test', AI_MODELS: models });
-    provider.generate = async (_model, _contents, _config, _retries, timeoutMs) => { timeout = timeoutMs!; return { text: JSON.stringify(sample) }; };
+    provider.generate = async (_model, _contents, _config, _retries, timeoutMs) => { timeout = timeoutMs!; return { text: JSON.stringify({ ...sample, teachingPlan: { interaction: 'calculated', goal: 'Understand growth.', learnerAction: 'Change the rate.', evidence: 'The curve changes.', transferQuestion: 'What if the rate is zero?' }, supportingViews: [] }) }; };
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crystal-deadline-'));
-    const server = createApp({ provider, storageDirectory: dir }).listen(0, '127.0.0.1');
+    const server = createApp({ provider, designConcept: async () => undefined, storageDirectory: dir }).listen(0, '127.0.0.1');
     await new Promise(resolve => server.once('listening', resolve));
     try {
       const address = server.address(); assert.ok(address && typeof address !== 'string');

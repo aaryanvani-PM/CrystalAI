@@ -1,3 +1,4 @@
+import { BINDABLE_PROPERTIES, SIMULATION_OPERATIONS } from '../types/simulation.ts';
 import { Type, type Schema } from '@google/genai';
 import { SCENE_ICONS } from '../types/infographic.ts';
 const string = (description = ''): Schema => {
@@ -25,6 +26,18 @@ export const EXPLORATION_RESPONSE_SCHEMA: Schema = object({
   assumptions: { type: Type.ARRAY, minItems: '1', maxItems: '4', items: string('Model-specific assumption <=180 chars') },
   example: object({ title: string('One concrete illustrative case, <=48 chars'), context: string('One short setup using the same actors and starting values as model, <=160 chars. Never a separate visual.') }),
   model: { anyOf: [
+    object({ kind: kind('simulation'), width: number('200..1200'), height: number('160..1000'),
+      inputs: { type: Type.ARRAY, minItems: '1', maxItems: '3', items: object({ id: string('Identifier <=48'), label: string('<=48 chars'), min: number('Range minimum'), max: number('Greater than min'), step: number('Positive; no greater than range'), value: number('Within range'), unit: string('<=20 chars') }) },
+      values: { type: Type.ARRAY, maxItems: '48', items: object({ id: string('Unique identifier <=48'), op: { type: Type.STRING, enum: [...SIMULATION_OPERATIONS] }, args: { type: Type.ARRAY, minItems: '1', maxItems: '3', items: { anyOf: [number('Finite constant -1e6..1e6'), string('Earlier input/value identifier, not an expression')] } } }) },
+      constraints: { type: Type.ARRAY, maxItems: '8', items: object({ kind: { type: Type.STRING, enum: ['distance', 'sum', 'equal'] }, args: { type: Type.ARRAY, minItems: '2', maxItems: '4', items: { anyOf: [number('Finite constant'), string('Existing input/value identifier')] } }, expected: number('Expected distance, sum or difference'), tolerance: number('0.000001..1; use 0.01 for rigid geometry') }) },
+      marks: { type: Type.ARRAY, minItems: '3', maxItems: '64', items: mark },
+      bindings: { type: Type.ARRAY, minItems: '1', maxItems: '96', items: object({ markId: string('Existing mark ID'), property: { type: Type.STRING, enum: [...BINDABLE_PROPERTIES] }, value: string('Input/value identifier') }) },
+      timeline: object({ inputId: string('Existing input ID'), duration: number('2..60 demonstration seconds per pass'), loop: { type: Type.BOOLEAN } }),
+      stages: { type: Type.ARRAY, minItems: '2', maxItems: '8', items: object({ label: string('<=32 chars'), start: number('Inclusive'), end: number('Exclusive except final endpoint'), caption: string('Explain visible mechanism <=180 chars') }) },
+      readouts: { type: Type.ARRAY, maxItems: '4', items: object({ label: string('<=48 chars'), value: string('Existing input/value identifier'), unit: string('<=20 chars') }) },
+      plot: object({ inputId: string('Existing input ID'), value: string('Existing value ID'), label: string('<=48 chars'), unit: string('<=20 chars') }),
+      challenge: object({ prompt: string('Prediction about a visible change <=180 chars'), inputId: string('Existing input ID'), target: number('Different from default; inside allowed range'), reflection: string('Ask for visual evidence <=180 chars'), transfer: string('New situation using same relationship <=180 chars') }),
+    }, ['kind', 'width', 'height', 'inputs', 'values', 'constraints', 'marks', 'bindings', 'timeline', 'stages', 'readouts', 'challenge']),
     object({ kind:kind('illustration'),width:number('200..1200'),height:number('160..1000'),controlLabel:string('<=48 chars'),states:{type:Type.ARRAY,minItems:'2',maxItems:'6',items:object({id:string(),label:string('<=32 chars'),caption:string('<=180 chars'),marks:{type:Type.ARRAY,minItems:'3',maxItems:'100',items:mark}})},
       parts: { type: Type.ARRAY, minItems: '2', maxItems: '8', items: object({ id: string('Unique part ID <=48'), label: string('Part name <=40'), explanation: string('Explain this part’s causal role in plain language <=240'), markIds: { type: Type.ARRAY, minItems: '1', maxItems: '24', items: string('Existing SVG mark ID <=48') } }) },
       practice: object({ prompt: string('Ask for a specific prediction about a visible change <=180'), targetStateId: string('Existing state ID other than the first state <=48'), reflection: string('Ask learner to explain evidence and mechanism after testing <=180'), transfer: string('Ask learner to apply the same mechanism to a new situation <=180') }),

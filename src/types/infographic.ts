@@ -301,6 +301,8 @@ export interface MinimalInfographicData {
     numbers: 'illustrative' | 'user-provided';
     model?: string;
   };
+  teachingPlan?: { interaction?: 'continuous' | 'discrete' | 'calculated' | 'decision' | 'interface'; goal: string; learnerAction: string; evidence: string; transferQuestion: string };
+  supportingViews?: Array<{ id: string; title: string; purpose: 'context' | 'comparison' | 'mechanism'; why: string; exploration: InteractiveExploration }>;
   lesson?: VisualLesson;
   originalPrompt?: string;
   createdAt: number;
@@ -377,7 +379,7 @@ export interface InteractiveExploration {
   plan?: import('../utils/visualizationPlan').VisualizationPlan;
   title: string; question: string; assumptions: string[];
   example?: { title: string; context: string };
-  model: RepresentationVisual | CompoundInterestModel | DecayModel | ProportionalModel | ScenarioModel | RatioModel | EventsModel | StatesModel | PokerDecisionModel | QueueModel | import('./visualLab').VisualLabModel;
+  model: RepresentationVisual | CompoundInterestModel | DecayModel | ProportionalModel | ScenarioModel | RatioModel | EventsModel | StatesModel | PokerDecisionModel | QueueModel | import('./visualLab').VisualLabModel | import('./simulation').SimulationModel;
 }
 /** A scene is a complete visual, without nesting another lesson. */
 export type LessonSceneContent = Omit<MinimalInfographicData, 'lesson'>;
