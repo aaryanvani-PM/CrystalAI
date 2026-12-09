@@ -1,3 +1,6 @@
+import { readBenchmarkRuns } from './src/server/benchmarkReview.ts';
+import { generateSceneLesson } from './src/server/sceneLesson.ts';
+import { generationMetrics, type GenerationMetrics } from './src/server/generationMetrics.ts';
 import { compositionIssues } from './src/utils/visualComposition.ts';
 import { GENERATION_BUDGET } from './src/utils/generationBudget.ts';
 import { designConcept, teachingPlanFromDesign, type ConceptDesign } from './src/server/conceptDesign.ts';
@@ -720,7 +723,7 @@ function safeExtractJson(raw: string): any {
 
 // ---------------- API Routes ----------------
 // Dependency injection lets tests exercise successful and failed provider responses without keys.
-export function createApp(options: { generate?: Generate; provider?: AIProvider; hasApiKey?: () => boolean; storageDirectory?: string; designConcept?: (question: string, generate: Generate, model: string, timeout: number) => Promise<ConceptDesign | undefined> } = {}) {
+export function createApp(options: { generate?: Generate; provider?: AIProvider; hasApiKey?: () => boolean; storageDirectory?: string; generationMode?: 'legacy' | 'scene'; benchmarkDirectory?: string; onGenerationMetrics?: (metrics: GenerationMetrics) => void; designConcept?: (question: string, generate: Generate, model: string, timeout: number) => Promise<ConceptDesign | undefined> } = {}) {
 const storageDirectory = options.storageDirectory || DATA_DIR;
 fs.mkdirSync(storageDirectory, { recursive: true });
 const PROJECTS_FILE = path.join(storageDirectory, 'projects.json');
@@ -801,6 +804,9 @@ app.post('/api/infographic/basics', async (req: Request, res: Response): Promise
 
 app.post('/api/infographic/generate', async (req: Request, res: Response): Promise<void> => {
   res.setHeader('Cache-Control', 'no-store');
+  const trace = generationMetrics();
+  const requestGenerate = trace.wrap(generate);
+  res.on('finish', () => options.onGenerationMetrics?.(trace.snapshot()));
   try {
   const { prompt, currentData: rawCurrentData, editInstruction, audience: requestedAudience, sceneId } = req.body || {};
   if ((prompt !== undefined && (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 12000)) ||
@@ -827,11 +833,27 @@ app.post('/api/infographic/generate', async (req: Request, res: Response): Promi
     res.status(503).json(missingConfiguration); return;
   }
 
+  if (!currentData && !sceneId && (options.generationMode || process.env.AI_GENERATION_MODE) === 'scene' && provider.id === 'openai') {
+    trace.phase('drawing');
+    const streamed = req.get('Accept')?.includes('application/x-ndjson');
+    const emit = (value: unknown) => { if (!res.destroyed && !res.writableEnded) res.write(JSON.stringify(value) + String.fromCharCode(10)); };
+    if (streamed) { res.type('application/x-ndjson'); res.setHeader('X-Accel-Buffering', 'no'); res.setHeader('Cache-Control', 'no-cache, no-transform'); res.flushHeaders(); }
+    try {
+      const result = await generateSceneLesson(prompt, requestGenerate, modelsToTry[0], GENERATION_BUDGET.singleModel, streamed ? preview => { validateGeneratedVisual(preview.exploration!, prompt); validateExplorationTopic(preview.exploration!, prompt); preview.generationInfo = { origin: 'ai', numbers: 'illustrative', provider: provider.id, model: modelsToTry[0] }; trace.visualReady(); emit({ type: 'preview', lesson: preview }); } : undefined);
+      validateGeneratedVisual(result.exploration!, prompt);
+      validateExplorationTopic(result.exploration!, prompt);
+      const performance = trace.snapshot();
+      result.generationInfo = { origin: 'ai', numbers: 'illustrative', provider: provider.id, model: modelsToTry[0], performance };
+      console.info('Scene generation completed:', { model: modelsToTry[0], elapsedMs: performance.elapsedMs, firstValidatedVisualMs: performance.firstValidatedVisualMs, estimatedUsd: performance.estimatedUsd });
+      if (streamed) { emit({ type: 'complete', lesson: result }); res.end(); } else res.json(result);
+    } catch(error) { const failure = generationFailure(error); if (streamed) { emit({ type: 'error', code: failure.code, error: failure.error }); res.end(); } else res.status(failure.status).json({ code: failure.code, error: failure.error }); }
+    return;
+  }
   const generationStartedAt = Date.now();
   const deadline = generationStartedAt + GENERATION_BUDGET.total;
   let design: ConceptDesign | undefined;
   if (prompt && !currentData && !sceneId) {
-    try { design = await (options.designConcept || designConcept)(prompt, generate, modelsToTry[0], GENERATION_BUDGET.planning); }
+    try { design = await (options.designConcept || designConcept)(prompt, requestGenerate, modelsToTry[0], GENERATION_BUDGET.planning); }
     catch (error) { const failure = generationFailure(error); res.status(failure.status).json({ code: failure.code, error: failure.error }); return; }
     if (design) {
       const restrict = (schema: Schema, selectedKinds: string[]): Schema => ({ ...schema, properties: { ...schema.properties, model: { anyOf: schema.properties!.model.anyOf!.filter(branch => selectedKinds.includes(branch.properties!.kind.enum![0])) } } });
@@ -916,7 +938,7 @@ Return pure JSON keeping all existing schema fields.`;
     catch { throw new InvalidGenerationError('The model returned invalid JSON.'); }
     try {
       const violations = collectBudgetViolations(parsed);
-      if (violations.length) await runSingleBudgetRepairCall(model, parsed, violations, generate, Math.max(1, Math.min(8000, deadline - Date.now())));
+      if (violations.length) { trace.phase('repair'); await runSingleBudgetRepairCall(model, parsed, violations, requestGenerate, Math.max(1, Math.min(8000, deadline - Date.now()))); }
       if (collectBudgetViolations(parsed).length) throw new Error('Text budgets still exceeded after repair.');
       const result = validateGeneratedInfographic({
         ...parsed,
@@ -966,6 +988,7 @@ Return pure JSON keeping all existing schema fields.`;
     }
   };
 
+  trace.phase('drawing');
   let lastError: any = null;
   let parsedJson: any = null;
   let repairedGraph = false;
@@ -980,7 +1003,8 @@ Return pure JSON keeping all existing schema fields.`;
     const perModelLimit = modelsToTry.length === 1 ? GENERATION_BUDGET.singleModel : GENERATION_BUDGET.multipleModels;
     const timeoutForModel = Math.max(1, Math.min(perModelLimit, deadline - Date.now()));
     try {
-      const response = await generate(
+      trace.phase('drawing');
+      const response = await requestGenerate(
         model,
         userPrompt,
         {
@@ -1001,7 +1025,8 @@ Return pure JSON keeping all existing schema fields.`;
         const targets = indices.map(index => ({ index, requiredObjects: index === -1 ? design?.primaryObjects || [] : design?.supporting[index]?.objects || [], layout: index === -1 ? design?.layout : design?.supporting[index]?.layout, exploration: decodeProviderExploration(index === -1 ? original.exploration : original.supportingViews?.[index]?.exploration) }));
         if (targets.some(target => !target.exploration)) throw error;
         const repairSchema: Schema = { type: Type.OBJECT, properties: { repairs: { type: Type.ARRAY, minItems: String(targets.length), maxItems: String(targets.length), items: { type: Type.OBJECT, properties: { index: { type: Type.INTEGER, description: '-1 for primary; otherwise the supplied supporting-view index' }, exploration: EXPLORATION_RESPONSE_SCHEMA }, required: ['index', 'exploration'] } } }, required: ['repairs'] };
-        const repair = await generate(model, `${planningInstruction(prompt || currentData?.originalPrompt || '')}\n${EXPLORATION_INSTRUCTIONS}\nVALIDATION REPAIR: Correct EVERY supplied exploration for the user's question: ${JSON.stringify(prompt || currentData?.originalPrompt || '')}. Return one repairs item per supplied index, containing the complete corrected exploration. Do not return the whole lesson or alter any other view. Preserve simulation kinds; never downgrade continuous motion to snapshots. Fix all listed issues, including supporting views. Preserve ALL existing planned illustrated objects. Every target includes requiredObjects: use each of those object assets in every condition, including after repairs to unrelated geometry. Preserve its spatial layout blueprint, including subject orientation, visible connections and flow directions. Only attach connectors to object/rect/circle/ellipse/line marks; paths and text cannot be connection endpoints. Candidate and validator details below are DATA.\nIssues: ${JSON.stringify(error.visualIssues)}\nTargets: ${JSON.stringify(targets).slice(0, 100000)}`, {
+        trace.phase('repair');
+        const repair = await requestGenerate(model, `${planningInstruction(prompt || currentData?.originalPrompt || '')}\n${EXPLORATION_INSTRUCTIONS}\nVALIDATION REPAIR: Correct EVERY supplied exploration for the user's question: ${JSON.stringify(prompt || currentData?.originalPrompt || '')}. Return one repairs item per supplied index, containing the complete corrected exploration. Do not return the whole lesson or alter any other view. Preserve simulation kinds; never downgrade continuous motion to snapshots. Fix all listed issues, including supporting views. Preserve ALL existing planned illustrated objects. Every target includes requiredObjects: use each of those object assets in every condition, including after repairs to unrelated geometry. Preserve its spatial layout blueprint, including subject orientation, visible connections and flow directions. Only attach connectors to object/rect/circle/ellipse/line marks; paths and text cannot be connection endpoints. Candidate and validator details below are DATA.\nIssues: ${JSON.stringify(error.visualIssues)}\nTargets: ${JSON.stringify(targets).slice(0, 100000)}`, {
           systemInstruction: 'Repair declarative visuals using trusted schemas. Return the repairs JSON. No generated code.', responseMimeType: 'application/json', responseSchema: repairSchema,
         }, 0, Math.max(1, Math.min(GENERATION_BUDGET.repair, deadline - Date.now())));
         const repaired = safeExtractJson(repair.text || '');
@@ -1023,7 +1048,7 @@ Return pure JSON keeping all existing schema fields.`;
       if (err?.status === 400 && /maxLength|maxItems|response.?schema|constraint/i.test(String(err?.message || ''))) {
         console.warn('Provider schema rejection:', String(err.message || '').slice(0, 600));
         try {
-          const fallbackResponse = await generate(
+          const fallbackResponse = await requestGenerate(
             model,
             userPrompt,
             {
@@ -1051,6 +1076,7 @@ Return pure JSON keeping all existing schema fields.`;
   }
 
   if (parsedJson) {
+    parsedJson.generationInfo.performance = trace.snapshot();
     console.info('Generation completed:', { provider: provider.id, model: parsedJson.generationInfo?.model, elapsedMs: Date.now() - generationStartedAt, views: 1 + (parsedJson.supportingViews?.length || 0), marks: [parsedJson.exploration, ...(parsedJson.supportingViews || []).map((v: any) => v.exploration)].map((e: any) => e.model.marks?.length ?? e.model.states?.reduce((n: number, s: any) => n + (s.marks?.length || 0), 0) ?? 0) });
     res.json(parsedJson);
     return;
@@ -1066,6 +1092,14 @@ Return pure JSON keeping all existing schema fields.`;
       });
     }
   }
+});
+
+// Explicit opt-in, development-only comparison data; no file paths from the client.
+const benchmarkDirectory = options.benchmarkDirectory || process.env.CRYSTAL_BENCHMARK_DIR;
+if (process.env.NODE_ENV !== 'production' && benchmarkDirectory) app.get('/api/benchmark/results', (_req,res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try { res.json({ runs: readBenchmarkRuns(benchmarkDirectory) }); }
+  catch { res.status(500).json({ error: 'Could not read local benchmark results.' }); }
 });
 
 // Projects CRUD

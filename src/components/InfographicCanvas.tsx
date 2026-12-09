@@ -21,6 +21,7 @@ import {
 
 interface Props {
   data: MinimalInfographicData;
+  isPreview?: boolean;
   saveStatus?: 'saving' | 'saved' | 'error';
   onUndo?: () => void;
   domainInfo?: { emoji: string; category: string };
@@ -34,6 +35,7 @@ interface Props {
 
 export const InfographicCanvas: React.FC<Props> = ({
   data,
+  isPreview = false,
   saveStatus = 'saving',
   onUndo,
   domainInfo,
@@ -156,13 +158,13 @@ export const InfographicCanvas: React.FC<Props> = ({
           </button>
 
           {/* Saved locally status */}
-          <div
+          {!isPreview && <div
             className="hidden md:flex items-center gap-1.5 text-[11px] text-zinc-400 bg-zinc-900/80 border border-zinc-800/80 px-2.5 py-1.5 rounded-xl shadow-xs"
             title="Your work is automatically saved in browser local storage and preserved on page refresh"
           >
             <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0" />
             <span>{saveStatus === 'saved' ? 'Saved on this device' : saveStatus === 'error' ? 'Could not save' : 'Saving…'}</span>
-          </div>
+          </div>}
 
           {onUndo && <button type="button" onClick={onUndo} className="px-3 py-1.5 text-xs rounded-xl border border-zinc-700 hover:bg-zinc-800">Undo</button>}
           {/* Reset button */}

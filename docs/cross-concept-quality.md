@@ -50,3 +50,7 @@ After the timeout, batch-repair and safe-default normalization fixes, a fresh on
 ## Visual composition follow-up
 
 The subsequent reusable SVG-object, attachment, spatial-planning and picture-first UI changes have129 passing tests. Live short-prompt checks still exposed semantic diagram failures and variable latency; they do not establish parity or a speed gain. See [the visual composition assessment](visual-composition.md) for the full changes, attempts, actual timings and release gaps. Its saved-scene compatibility caveat supersedes the earlier general compatibility statement for invalid simulation geometry.
+
+## Model comparison and compact-generation follow-up
+
+A later57-attempt development comparison tested three models and a single-request semantic compiler. Compact Terra returned12/12 structurally valid lessons with a19.94-second median, but rendered review still found important visual and interaction weaknesses. Native-tool and streamed-preview changes then received separate regression and production smoke checks. See [the model comparison](model-comparison.md) for complete counts, costs, failures, code-version caveats and limits. This supersedes earlier timing observations as the latest sample; it does not establish parity or learner benefit.

@@ -1,6 +1,6 @@
 import React, { useMemo, useId } from 'react';
 import { VisualObject } from './VisualObject';
-import { connectorPoints } from '../../utils/visualGeometry';
+import { connectorPoints, connectorCurve } from '../../utils/visualGeometry';
 import type { IllustrationModel, VectorMark } from '../../types/visualLab';
 import { illustrationTextColor, layoutIllustrationLabels } from '../../utils/illustrationLayout';
 
@@ -12,10 +12,11 @@ function Shape({ mark: m, marks, arrowId }: { mark: VectorMark; marks: VectorMar
     case 'circle': return <circle cx={m.cx} cy={m.cy} r={m.r} {...paint} />;
     case 'ellipse': return <ellipse cx={m.cx} cy={m.cy} rx={m.rx} ry={m.ry} {...paint} />;
     case 'line': return <line x1={m.x} y1={m.y} x2={m.x2} y2={m.y2} {...paint} {...arrows} strokeLinecap="round" />;
+    case 'glyph': return <g transform={`rotate(${m.rotation || 0} ${m.x! + m.width! / 2} ${m.y! + m.height! / 2})`} opacity={m.opacity ?? 1}><svg x={m.x} y={m.y} width={m.width} height={m.height} viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" overflow="hidden">{m.paths!.map((p,i) => <path key={i} d={p.d} fill={p.fill} stroke={p.stroke} strokeWidth={p.strokeWidth ?? 1.5} strokeLinejoin="round" />)}</svg></g>;
     case 'object': return <VisualObject mark={m} />;
     case 'connector': {
-      const { from, to } = connectorPoints(m, marks), midX = (from.x + to.x) / 2;
-      return <path d={m.route === 'elbow' ? `M${from.x},${from.y}H${midX}V${to.y}H${to.x}` : `M${from.x},${from.y}L${to.x},${to.y}`} {...paint} fill="none" stroke={m.stroke || '#64748b'} strokeWidth={m.strokeWidth ?? 2.5} strokeLinecap="round" strokeLinejoin="round" {...arrows} />;
+      const { from, to, control } = connectorCurve(m, marks), midX = (from.x + to.x) / 2;
+      return <path d={m.bend ? `M${from.x},${from.y}Q${control.x},${control.y} ${to.x},${to.y}` : m.route === 'elbow' ? `M${from.x},${from.y}H${midX}V${to.y}H${to.x}` : `M${from.x},${from.y}L${to.x},${to.y}`} {...paint} fill="none" stroke={m.stroke || '#64748b'} strokeWidth={m.strokeWidth ?? 2.5} strokeLinecap="round" strokeLinejoin="round" {...arrows} />;
     }
     case 'path': return <path d={m.d} {...paint} strokeLinecap="round" strokeLinejoin="round" />;
     default: return null;

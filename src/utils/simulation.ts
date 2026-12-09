@@ -83,4 +83,4 @@ export function advanceTimeline(position: number, elapsedSeconds: number, min: n
   const next = position + Math.max(0, Math.min(elapsedSeconds, 0.1)) * (max - min) / duration;
   return next >= max ? { value: loop ? min + (next - min) % (max - min) : max, done: !loop } : { value: next, done: false };
 }
-export const bindingPropertiesFor = (type: VectorMark['type']): string[] => ([...({ rect: ['x', 'y', 'width', 'height', 'rx'], circle: ['cx', 'cy', 'r'], ellipse: ['cx', 'cy', 'rx', 'ry'], line: ['x', 'y', 'x2', 'y2'], path: [], text: ['x', 'y'], object: ['x', 'y', 'width', 'height', 'rotation', 'phase'], connector: [] })[type], 'opacity']);
+export const bindingPropertiesFor = (type: VectorMark['type']): string[] => ([...({ rect: ['x', 'y', 'width', 'height', 'rx'], circle: ['cx', 'cy', 'r'], ellipse: ['cx', 'cy', 'rx', 'ry'], line: ['x', 'y', 'x2', 'y2'], path: [], text: ['x', 'y'], object: ['x', 'y', 'width', 'height', 'rotation', 'phase'], connector: [], glyph: ['x', 'y', 'width', 'height', 'rotation'] })[type], 'opacity']);

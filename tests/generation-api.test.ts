@@ -29,7 +29,7 @@ async function withApi(options: Parameters<typeof createApp>[0], check: (url: st
   // User .env settings must never change test model counts or enable paid calls.
   const provider = createAIProvider({});
   provider.generate = async () => { throw new Error('Unexpected unmocked provider call in a test.'); };
-  const app = createApp({ provider, designConcept: async () => undefined, ...options, storageDirectory });
+  const app = createApp({ generationMode: 'legacy', provider, designConcept: async () => undefined, ...options, storageDirectory });
   const server: Server = await new Promise(resolve => { const running = app.listen(0, '127.0.0.1', () => resolve(running)); });
   try {
     const address = server.address();

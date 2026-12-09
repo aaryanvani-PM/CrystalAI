@@ -160,3 +160,19 @@ Illustrations and simulations now share twelve trusted SVG parts: boat, rotor, g
 Planning selects the needed objects, motion capability and a spatial blueprint before drawing. One bounded repair carries the same required parts and layout. The app checks references and sampled viewport bounds and rejects invalid simulation frames at runtime. Custom SVG path extents and scientific meaning are not certified by these checks. Older saved scenes with invalid geometry may be rejected when loaded; they are not silently redrawn or deleted.
 
 Context pictures precede the main experiment; scene controls, example setup and background explanation follow the image. The existing app theme and toolbar remain. See [visual composition assessment](docs/visual-composition.md) for actual one-line live results, failures, latency and remaining release gaps. Passing code checks does not establish that generated lessons match ChatGPT quality.
+
+### Measured compact generation path
+
+Set `AI_PROVIDER=openai`, `AI_GENERATION_MODE=scene`, `AI_MODELS=gpt-6.1-terra` and `AI_REASONING_EFFORT=low` to try the current development selection. Omit the mode or use `legacy` for the original planning/drawing pipeline. Other providers retain that existing path. This is an experimental local selection, not a production quality guarantee.
+
+The compact request describes semantic objects, attachment ports, directed connections, forces and causal steps. Trusted app code places assemblies, routes opposite-direction messages separately, draws labels, and supplies linked motion or an existing native calculator/interface. Unknown objects can use bounded local SVG paths. Neither route executes generated code. Native poker, queues and calculators remain available. A trusted discounted-cash-flow compiler is also available; selection quality is still uneven.
+
+The client accepts validated preview/completion events. A complete safe picture can be shown while explanatory fields finish. Previews are ephemeral and do not replace saved work; an incomplete or failed stream cannot become a successful saved lesson. The full result receives the same validation, including topic capability checks. Server first-preview time is distinct from measured browser paint. Legacy JSON responses remain supported without duplicate paid requests.
+
+Provider usage, cached inputs, output/reasoning tokens, phase durations, repair counts, first validated preview time and dated token-cost estimates are now available in generation metadata. Unknown usage and unpriced models are explicitly incomplete, never treated as free.
+
+Run `node --import tsx scripts/benchmark.ts --out=work/benchmark/my-run --max-usd=5 --concurrency=2` for the fixed12-question comparison. Live calls use the configured OpenAI key and incur charges. Use `--pipeline=scene --models=gpt-6.1-terra` for the compact path. Each run saves its manifest, code hashes, outcomes and usage, including failures, without credentials. `work/` is ignored. The conservative spend guard includes reservations for calls with unknown usage and stops before another call can exceed its estimate cap; it is not a provider billing limit.
+
+Set `CRYSTAL_BENCHMARK_DIR=work/benchmark` when starting the development server to use `/eval` for side-by-side measurements and interactive lesson review. This reader is opt-in and absent in production. The previous node-count evaluator remains in source; the new viewer separates structural generation success from teaching quality.
+
+See [the model comparison](docs/model-comparison.md) for exact prompts, measured results, costs, review findings and limitations.

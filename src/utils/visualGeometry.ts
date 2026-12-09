@@ -15,9 +15,9 @@ export function sliderCrankGeometry(phase = 0) {
 }
 export function markBounds(mark: VectorMark): Bounds | undefined {
   const m = mark;
-  if (m.type === 'object' || m.type === 'rect') {
+  if (m.type === 'object' || m.type === 'glyph' || m.type === 'rect') {
     const box = { x: m.x!, y: m.y!, width: m.width!, height: m.height! };
-    if (m.type !== 'object' || !m.rotation) return box;
+    if (!['object', 'glyph'].includes(m.type) || !m.rotation) return box;
     const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
     const corners = [[box.x, box.y], [box.x + box.width, box.y], [box.x, box.y + box.height], [box.x + box.width, box.y + box.height]].map(([x, y]) => rotatePoint({ x, y }, center, m.rotation));
     const xs = corners.map(p => p.x), ys = corners.map(p => p.y);
@@ -33,7 +33,7 @@ export function markBounds(mark: VectorMark): Bounds | undefined {
 export function attachmentPoint(mark: VectorMark, port: ObjectPort = 'center'): Point {
   let box = markBounds(mark);
   if (!box || mark.type === 'connector' || mark.type === 'text') throw new Error(`Mark ${mark.id} (${mark.type}) cannot be a connection endpoint. Use object/rect/circle/ellipse/line, or add an invisible geometric anchor at the joint of a custom path.`);
-  if (mark.type === 'object') box = { x: mark.x!, y: mark.y!, width: mark.width!, height: mark.height! };
+  if (mark.type === 'object' || mark.type === 'glyph') box = { x: mark.x!, y: mark.y!, width: mark.width!, height: mark.height! };
   let point: Point;
   if (!['center', 'top', 'right', 'bottom', 'left'].includes(port)) {
     if (mark.type !== 'object') throw new Error('Named part ports belong to illustrated objects.');
@@ -47,12 +47,19 @@ export function attachmentPoint(mark: VectorMark, port: ObjectPort = 'center'): 
     const sx = rigid ? Math.min(box.width, box.height) : box.width, sy = rigid ? sx : box.height;
     point = { x: box.x + (box.width - sx) / 2 + (mark.flipX ? 100 - local.x : local.x) / 100 * sx, y: box.y + (box.height - sy) / 2 + local.y / 100 * sy };
   } else point = { x: box.x + box.width * (port === 'left' ? 0 : port === 'right' ? 1 : 0.5), y: box.y + box.height * (port === 'top' ? 0 : port === 'bottom' ? 1 : 0.5) };
-  return mark.type === 'object' ? rotatePoint(point, { x: box.x + box.width / 2, y: box.y + box.height / 2 }, mark.rotation) : point;
+  return mark.type === 'object' || mark.type === 'glyph' ? rotatePoint(point, { x: box.x + box.width / 2, y: box.y + box.height / 2 }, mark.rotation) : point;
 }
 export function connectorPoints(mark: VectorMark, marks: VectorMark[]) {
   const byId = new Map(marks.map(m => [m.id, m])), from = byId.get(mark.fromId!), to = byId.get(mark.toId!);
   if (!from || !to || from === to && (mark.fromPort || 'center') === (mark.toPort || 'center')) throw new Error('Connections need existing objects and distinct attachment points.');
   return { from: attachmentPoint(from, mark.fromPort), to: attachmentPoint(to, mark.toPort) };
+}
+/** Quadratic control point. Reversed edges with the same bend separate automatically. */
+export function connectorCurve(mark: VectorMark, marks: VectorMark[]) {
+  const {from,to}=connectorPoints(mark,marks), dx=to.x-from.x,dy=to.y-from.y,length=Math.hypot(dx,dy)||1;
+  const control={x:(from.x+to.x)/2-dy/length*(mark.bend||0),y:(from.y+to.y)/2+dx/length*(mark.bend||0)};
+  const midpoint={x:(from.x+to.x)/4+control.x/2,y:(from.y+to.y)/4+control.y/2};
+  return{from,to,control,midpoint};
 }
 export function validateVisualReferences(marks: VectorMark[]) {
   const byId = new Map(marks.map(m => [m.id, m]));
@@ -71,7 +78,7 @@ export function viewportViolations(marks: VectorMark[], width: number, height: n
   return marks.flatMap(m => {
     if (m.opacity === 0 || m.type === 'text') return [];
     let b = markBounds(m);
-    if (m.type === 'connector') { const { from, to } = connectorPoints(m, marks); b = { x: Math.min(from.x, to.x), y: Math.min(from.y, to.y), width: Math.abs(from.x - to.x), height: Math.abs(from.y - to.y) }; }
+    if (m.type === 'connector') { const { from, to, control } = connectorCurve(m, marks); const xs=[from.x,to.x,control.x],ys=[from.y,to.y,control.y]; b = { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs)-Math.min(...xs), height: Math.max(...ys)-Math.min(...ys) }; }
     return b && (b.x < -2 || b.y < -2 || b.x + b.width > width + 2 || b.y + b.height > height + 2) ? [`${m.id} extends outside the ${width}×${height} canvas (${Math.round(b.x)},${Math.round(b.y)} to ${Math.round(b.x + b.width)},${Math.round(b.y + b.height)}). Keep the entire motion inside the frame.`] : [];
   });
 }

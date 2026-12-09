@@ -131,7 +131,7 @@ test('all generation routes stop on billing failure instead of trying another mo
   let calls = 0;
   const provider = createAIProvider({ AI_PROVIDER: 'deepseek', DEEPSEEK_API_KEY: 'test', AI_MODELS: 'first,second' }, { fetch: (async () => { calls++; return new Response('private provider message', { status: 402 }); }) as typeof fetch });
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crystal-billing-'));
-  const server = createApp({ provider, designConcept: async () => undefined, storageDirectory: dir }).listen(0, '127.0.0.1');
+  const server = createApp({ generationMode: 'legacy', provider, designConcept: async () => undefined, storageDirectory: dir }).listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
   try {
     const address = server.address(); assert.ok(address && typeof address !== 'string');
@@ -155,7 +155,7 @@ test('a compatible provider passes through the real generation route and preserv
     return calls === 1 ? response('{"title":"incomplete"}') : response(wire);
   }) as typeof fetch });
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crystal-provider-'));
-  const app = createApp({ provider, designConcept: async () => undefined, storageDirectory: dir });
+  const app = createApp({ generationMode: 'legacy', provider, designConcept: async () => undefined, storageDirectory: dir });
   const server = app.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
   try {
@@ -176,7 +176,7 @@ test('single-model generation gets a longer bounded window while multi-model fai
     const provider = createAIProvider({ AI_PROVIDER: 'openai', OPENAI_API_KEY: 'test', AI_MODELS: models });
     provider.generate = async (_model, _contents, _config, _retries, timeoutMs) => { timeout = timeoutMs!; return { text: JSON.stringify({ ...sample, teachingPlan: { interaction: 'calculated', goal: 'Understand growth.', learnerAction: 'Change the rate.', evidence: 'The curve changes.', transferQuestion: 'What if the rate is zero?' }, supportingViews: [] }) }; };
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crystal-deadline-'));
-    const server = createApp({ provider, designConcept: async () => undefined, storageDirectory: dir }).listen(0, '127.0.0.1');
+    const server = createApp({ generationMode: 'legacy', provider, designConcept: async () => undefined, storageDirectory: dir }).listen(0, '127.0.0.1');
     await new Promise(resolve => server.once('listening', resolve));
     try {
       const address = server.address(); assert.ok(address && typeof address !== 'string');
@@ -186,4 +186,14 @@ test('single-model generation gets a longer bounded window while multi-model fai
       assert.ok(timeout > expected - 1000 && timeout <= expected);
     } finally { await new Promise<void>(resolve => server.close(() => resolve())); fs.rmSync(dir, { recursive: true, force: true }); }
   }
+});
+
+test('native Zod literal unions and tuple schemas remain strict and restore optional fields',async()=>{
+ const { SCENE_LESSON_RESPONSE_SCHEMA }=await import('../src/server/sceneLesson');
+ const strict=strictOutputSchema(SCENE_LESSON_RESPONSE_SCHEMA);
+ const native=strict.properties.native.anyOf[0];
+ const district=native.anyOf.find((branch:any)=>branch.properties.kind.enum.includes('representation')).properties.districts;
+ assert.ok(!Array.isArray(district.items));assert.ok(district.items.anyOf.length===2);assert.equal(district.additionalItems,undefined);
+ const restored=restoreOptionalFields({native:{kind:'interface',lab:'cache',endpoint:null,inputLabel:null,parameter:null,examples:[{title:'A',input:'a',output:'one'},{title:'B',input:'b',output:'two'}]}},SCENE_LESSON_RESPONSE_SCHEMA);
+ assert.equal(restored.native.endpoint,undefined);assert.equal(restored.native.lab,'cache');
 });

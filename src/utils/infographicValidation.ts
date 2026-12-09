@@ -69,6 +69,9 @@ export const conceptBasicsSchema = z.object({
   if (new Set(terms).size !== terms.length) ctx.addIssue({ code: 'custom', path: ['terms'], message: 'Define each term only once.' });
 });
 
+const perfCount = z.number().int().nonnegative().max(1e9);
+const performanceSchema = z.object({ firstValidatedVisualMs: perfCount.optional(), elapsedMs: perfCount, calls: z.array(z.object({ phase: z.enum(['planning', 'drawing', 'repair']), model: z.string().max(120), elapsedMs: perfCount, ok: z.boolean(), usage: z.object({ inputTokens: perfCount, cachedInputTokens: perfCount, outputTokens: perfCount, reasoningTokens: perfCount, serviceTier: z.string().max(20).optional() }).optional(), estimatedUsd: z.number().nonnegative().max(1e4).optional(), error: z.string().max(48).optional() })).max(20), repairCalls: perfCount, inputTokens: perfCount, outputTokens: perfCount, estimatedUsd: z.number().nonnegative().max(1e4), costComplete: z.boolean(), pricingCheckedOn: z.iso.date() });
+
 const cardObjectSchema = z.object({
   references: z.array(z.object({ title: z.string().trim().min(1).max(120), url: z.url().startsWith('https://').max(2048) })).min(1).max(8).optional(),
   reviewedOn: z.iso.date().optional(),
@@ -83,7 +86,7 @@ const cardObjectSchema = z.object({
   currentSliderValue: number.optional(), metrics: z.array(metric).optional(), chartData: chart.optional(),
   annotations: z.array(annotation).optional(), insightHighlight: insight.optional(),
   explanation: z.object({ learningGoal: text, takeaway: text, assumptions: z.array(text).max(6), example: optionalText }).optional(),
-  generationInfo: z.object({ provider: z.enum(['gemini', 'openai', 'deepseek', 'openrouter', 'groq', 'opencode']).optional(), origin: z.enum(['ai', 'sample']), numbers: z.enum(['illustrative', 'user-provided']), model: optionalText }).optional(),
+  generationInfo: z.object({ provider: z.enum(['gemini', 'openai', 'deepseek', 'openrouter', 'groq', 'opencode']).optional(), origin: z.enum(['ai', 'sample']), numbers: z.enum(['illustrative', 'user-provided']), model: optionalText, performance: performanceSchema.optional() }).optional(),
   originalPrompt: optionalText, createdAt: number, updatedAt: number,
 });
 

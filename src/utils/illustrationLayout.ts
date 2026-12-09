@@ -1,4 +1,4 @@
-import { markBounds, connectorPoints, attachmentPoint } from './visualGeometry';
+import { markBounds, connectorPoints, connectorCurve, attachmentPoint } from './visualGeometry';
 import type { VectorMark } from '../types/visualLab';
 
 export interface LabelLayout {
@@ -23,8 +23,10 @@ export function layoutIllustrationLabels(marks: VectorMark[], width: number, hei
   const placed: LabelLayout[] = [], pad = 12;
   for (const authored of marks.filter(m => m.type === 'text' && m.text?.trim() && m.opacity !== 0)) {
     const target = authored.targetId ? marks.find(m => m.id === authored.targetId) : undefined;
+    if(target?.type==='connector' && (target.opacity??1)<0.2) continue;
+    if(target?.opacity===0) continue;
     let targetBox = target && markBounds(target);
-    if (target?.type === 'connector') { const p = connectorPoints(target, marks); targetBox = { x: (p.from.x + p.to.x) / 2, y: (p.from.y + p.to.y) / 2, width: 0, height: 0 }; }
+    if (target?.type === 'connector') { const p = connectorCurve(target, marks); targetBox = { x: p.midpoint.x, y: p.midpoint.y, width: 0, height: 0 }; }
     const side = authored.labelSide || 'right', gap = 18;
     const specifiedAnchor = target && target.type !== 'connector' && authored.targetPort ? attachmentPoint(target, authored.targetPort) : undefined;
     const anchor = specifiedAnchor || (targetBox ? { x: targetBox.x + targetBox.width * (side === 'left' ? 0 : side === 'right' ? 1 : 0.5), y: targetBox.y + targetBox.height * (side === 'top' ? 0 : side === 'bottom' ? 1 : 0.5) } : undefined);

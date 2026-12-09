@@ -56,3 +56,11 @@ Tests simulate HTTP responses and exercise the real application routes without c
 References: [OpenAI structured outputs](https://developers.openai.com/api/docs/guides/structured-outputs), [DeepSeek JSON mode](https://api-docs.deepseek.com/guides/json_mode/), [OpenRouter structured outputs](https://openrouter.ai/docs/guides/features/structured-outputs), [Groq structured outputs](https://console.groq.com/docs/structured-outputs), [OpenCode inference](https://opencode.ai/docs/console/api/inference/), [OpenCode Go scope](https://opencode.ai/docs/console/go/#where-can-i-use-it).
 
 Fresh generation has a separate small planning call followed by rendering. The planner selects relationships, toolkit and zero to two complementary views; output is checked against that plan. Older-content refinements retain their existing scope. Local slider/playback/practice actions make no provider request. A failed planner stops generation and preserves the loaded document.
+
+## Compact scene mode and measurements
+
+`AI_GENERATION_MODE=scene` opts into the OpenAI single-request semantic-scene compiler; `legacy` preserves the earlier pipeline. The selected development configuration after the9 December2026 comparison is `gpt-6.1-terra` with low reasoning. This is provisional for further iteration: diagram correctness and interaction depth still vary. Existing native tools remain available and all renderable output is validated.
+
+The browser requests NDJSON events. Only a complete validated scene may be previewed; full completion is required before saving. Failed or disconnected streams preserve the previous document. The provider adapter parses streamed text and final usage locally. It does not send app callbacks or secrets as prompt content. Native optional fields, literal unions and fixed-length tuples are translated into supported strict output schemas.
+
+Generation metadata records call phases, durations, token usage, repairs and dated Standard token-cost estimates. Reasoning tokens are already inside completion-token totals and are not charged twice. Timeout/refusal usage can be incomplete. Estimates are not invoices and do not certify all service-tier or cache-write charges. See the linked official model price pages in `src/server/generationMetrics.ts`; update the checked date/rates when pricing changes.

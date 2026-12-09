@@ -1,10 +1,12 @@
+import { readCompletionStream } from './streaming.ts';
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { InvalidGenerationError, ProviderConfigurationError } from '../utils/generationErrors.ts';
 
 export type ProviderId = 'gemini' | 'openai' | 'deepseek' | 'openrouter' | 'groq' | 'opencode';
 type Environment = Record<string, string | undefined>;
 type JsonSchema = Record<string, any>;
-export type Generate = (model: string, contents: string, config: Record<string, any>, maxRetries?: number, timeoutMs?: number) => Promise<{ text?: string }>;
+export interface TokenUsage { inputTokens: number; cachedInputTokens: number; outputTokens: number; reasoningTokens: number; serviceTier?: string }
+export type Generate = (model: string, contents: string, config: Record<string, any>, maxRetries?: number, timeoutMs?: number) => Promise<{ text?: string; usage?: TokenUsage }>;
 export interface AIProvider {
   id: ProviderId;
   models: string[];
@@ -28,15 +30,16 @@ const PROVIDERS = {
 export function strictOutputSchema(schema: JsonSchema): JsonSchema {
   const result: JsonSchema = {};
   for (const [key, value] of Object.entries(schema)) {
-    if (['nullable', 'propertyOrdering', 'required', 'additionalProperties'].includes(key)) continue;
-    if (key === 'type') result.type = typeof value === 'string' ? value.toLowerCase() : value;
+    if (['nullable', 'propertyOrdering', 'required', 'additionalProperties', 'additionalItems', '$schema'].includes(key)) continue;
+    if (key === 'const') result.enum = [value];
+    else if (key === 'type') result.type = typeof value === 'string' ? value.toLowerCase() : value;
     else if (key === 'properties') {
       const required = new Set(schema.required || []);
       result.properties = Object.fromEntries(Object.entries(value as JsonSchema).map(([name, child]) => {
         const converted = strictOutputSchema(child as JsonSchema);
         return [name, required.has(name) ? converted : { anyOf: [converted, { type: 'null' }] }];
       }));
-    } else if (key === 'items') result.items = strictOutputSchema(value);
+    } else if (key === 'items') result.items = Array.isArray(value) ? { anyOf: value.map(strictOutputSchema) } : strictOutputSchema(value);
     else if (key === 'anyOf' || key === 'oneOf') result[key] = value.map(strictOutputSchema);
     else if (['minItems', 'maxItems', 'minLength', 'maxLength', 'minimum', 'maximum'].includes(key)) result[key] = Number(value);
     else result[key] = value;
@@ -53,13 +56,20 @@ export function restoreOptionalFields(value: any, schema: JsonSchema): any {
   if (!value || typeof value !== 'object') return value;
   const branches = schema.anyOf || schema.oneOf;
   if (branches) {
-    const branch = branches.find((s: JsonSchema) => ['kind', 'type'].some(key => s.properties?.[key]?.enum?.includes(value[key])));
+    const branch = branches.find((s: JsonSchema) => ['kind', 'type'].some(key => s.properties?.[key]?.enum?.includes(value[key]) || s.properties?.[key]?.const === value[key] && value[key] !== undefined));
     if (branch) return restoreOptionalFields(value, branch);
   }
-  if (Array.isArray(value)) return value.map(item => restoreOptionalFields(item, schema.items || {}));
+  if (Array.isArray(value)) return value.map((item, index) => restoreOptionalFields(item, Array.isArray(schema.items) ? schema.items[index] || {} : schema.items || {}));
   const required = new Set(schema.required || []);
   return Object.fromEntries(Object.entries(value).filter(([key, item]) => !(item === null && schema.properties?.[key] && !required.has(key)))
     .map(([key, item]) => [key, restoreOptionalFields(item, schema.properties?.[key] || {})]));
+}
+
+export function parseTokenUsage(raw: any, serviceTier?: unknown): TokenUsage | undefined {
+  const input = raw?.prompt_tokens ?? raw?.promptTokenCount, output = raw?.completion_tokens ?? (raw?.candidatesTokenCount !== undefined ? raw.candidatesTokenCount + (raw.thoughtsTokenCount || 0) : undefined);
+  const cached = raw?.prompt_tokens_details?.cached_tokens ?? raw?.cachedContentTokenCount ?? 0, reasoning = raw?.completion_tokens_details?.reasoning_tokens ?? raw?.thoughtsTokenCount ?? 0;
+  if (![input, output, cached, reasoning].every(n => Number.isSafeInteger(n) && n >= 0) || cached > input || reasoning > output) return undefined;
+  return { inputTokens: input, outputTokens: output, cachedInputTokens: cached, reasoningTokens: reasoning, ...(typeof serviceTier === 'string' && ['default', 'standard', 'flex', 'priority', 'scale'].includes(serviceTier) ? { serviceTier } : {}) };
 }
 
 class UpstreamError extends Error {
@@ -95,13 +105,16 @@ export function createAIProvider(env: Environment = process.env, dependencies: {
             gemini ||= new GoogleGenAI({ apiKey });
             const thinking = ['gemini-4-hydrogen', 'gemini-3.8-flash'].includes(model)
               ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {};
-            return await gemini.models.generateContent({ model, contents, config: { ...config, ...thinking, maxOutputTokens: maxOutput, abortSignal: AbortSignal.timeout(timeoutMs) } });
+            const result = await gemini.models.generateContent({ model, contents, config: { ...config, ...thinking, maxOutputTokens: maxOutput, abortSignal: AbortSignal.timeout(timeoutMs) } });
+            return { text: result.text, usage: parseTokenUsage(result.usageMetadata) };
           }
           const schema = config.responseJsonSchema || config.responseSchema;
           if (!schema) throw new ProviderConfigurationError('A structured response schema is required.');
           const jsonSchema = strictOutputSchema(schema);
+          const streaming = id === 'openai' && typeof config.onPartialText === 'function';
           const body = {
             model,
+            ...(streaming ? { stream: true, stream_options: { include_usage: true } } : {}),
             messages: [
               { role: 'system', content: `${config.systemInstruction || ''}\nReturn only JSON. ${mode === 'json_object' ? `Match this JSON Schema exactly: ${JSON.stringify(jsonSchema)}` : 'Use null for optional fields that do not apply.'}` },
               { role: 'user', content: contents },
@@ -120,15 +133,16 @@ export function createAIProvider(env: Environment = process.env, dependencies: {
           });
           // Never log or return upstream bodies, which can contain credentials or request text.
           if (!response.ok) { await response.body?.cancel(); throw new UpstreamError(response.status); }
-          const payload = await response.json();
+          const payload = streaming && response.body ? await readCompletionStream(response.body, config.onPartialText) : await response.json();
           const choice = payload.choices?.[0];
+          const usage = parseTokenUsage(payload.usage, payload.service_tier);
           if (choice?.finish_reason !== 'stop' || choice?.message?.refusal || typeof choice?.message?.content !== 'string' || !choice.message.content.trim()) {
             const finishReason = ['stop', 'length', 'tool_calls', 'content_filter'].includes(choice?.finish_reason) ? choice.finish_reason : 'missing-or-unknown';
             console.warn('Provider output rejected:', { provider: id, finishReason, refusal: Boolean(choice?.message?.refusal) });
-            throw new InvalidGenerationError('The provider refused, truncated, or omitted the visual.');
+            throw Object.assign(new InvalidGenerationError('The provider refused, truncated, or omitted the visual.'), { usage });
           }
-          try { return { text: JSON.stringify(restoreOptionalFields(JSON.parse(choice.message.content), schema)) }; }
-          catch { throw new InvalidGenerationError('The provider returned invalid JSON.'); }
+          try { return { text: JSON.stringify(restoreOptionalFields(JSON.parse(choice.message.content), schema)), usage }; }
+          catch { throw Object.assign(new InvalidGenerationError('The provider returned invalid JSON.'), { usage }); }
         } catch (error: any) {
           if (attempt >= maxRetries || ![500, 502, 503, 504].includes(Number(error?.status))) throw error;
           await new Promise(resolve => setTimeout(resolve, 500 * (attempt + 1)));

@@ -300,6 +300,7 @@ export interface MinimalInfographicData {
     provider?: 'gemini' | 'openai' | 'deepseek' | 'openrouter' | 'groq' | 'opencode';
     numbers: 'illustrative' | 'user-provided';
     model?: string;
+    performance?: import('../server/generationMetrics').GenerationMetrics;
   };
   teachingPlan?: { interaction?: 'continuous' | 'discrete' | 'calculated' | 'decision' | 'interface'; goal: string; learnerAction: string; evidence: string; transferQuestion: string };
   supportingViews?: Array<{ id: string; title: string; purpose: 'context' | 'comparison' | 'mechanism'; why: string; exploration: InteractiveExploration }>;
