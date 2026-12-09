@@ -3,7 +3,7 @@ import { Type, type Schema } from '@google/genai';
 import { z } from 'zod';
 import type { Generate } from './aiProvider';
 import { InvalidGenerationError } from '../utils/generationErrors';
-const kinds = ['simulation', 'illustration', 'interface', 'loan', 'inflation', 'budget', 'dice', 'queue', 'poker-decision', 'compound-interest', 'decay', 'proportional', 'ratio', 'events', 'representation', 'states'] as const;
+const kinds = ['routing', 'simulation', 'illustration', 'interface', 'loan', 'inflation', 'budget', 'dice', 'queue', 'poker-decision', 'compound-interest', 'decay', 'proportional', 'ratio', 'events', 'representation', 'states'] as const;
 const text = z.string().trim().min(1).max(180);
 export const conceptDesignSchema = z.strictObject({
   motionEssential: z.boolean().optional(),
@@ -12,7 +12,7 @@ export const conceptDesignSchema = z.strictObject({
   relationships: z.array(text).min(1).max(4),
   supporting: z.array(z.strictObject({ kind: z.enum(kinds), purpose: z.enum(['context', 'comparison', 'mechanism']), question: text, objects: z.array(z.enum(VISUAL_OBJECTS)).max(6).optional(), layout: z.string().trim().min(1).max(300).optional() })).max(2),
 }).superRefine((plan, ctx) => {
-  const allowed = plan.interaction === 'continuous' ? ['simulation', 'queue'] : plan.interaction === 'decision' ? ['poker-decision'] : plan.interaction === 'interface' ? ['interface'] : plan.interaction === 'discrete' ? ['illustration', 'states', 'events'] : ['loan', 'inflation', 'budget', 'dice', 'compound-interest', 'decay', 'proportional', 'ratio', 'representation', 'simulation'];
+  const allowed = plan.interaction === 'continuous' ? ['simulation', 'queue'] : plan.interaction === 'decision' ? ['poker-decision'] : plan.interaction === 'interface' ? ['interface','routing'] : plan.interaction === 'discrete' ? ['illustration', 'states', 'events'] : ['loan', 'inflation', 'budget', 'dice', 'compound-interest', 'decay', 'proportional', 'ratio', 'representation', 'simulation'];
   if (plan.primaryObjects?.length && !['illustration', 'simulation'].includes(plan.primaryKind) || plan.supporting.some(view => view.objects?.length && !['illustration', 'simulation'].includes(view.kind))) ctx.addIssue({ code: 'custom', message: 'Visual objects belong to illustration and simulation views.' });
   if (!allowed.includes(plan.primaryKind)) ctx.addIssue({ code: 'custom', message: 'The representation must support the planned action.' });
 });

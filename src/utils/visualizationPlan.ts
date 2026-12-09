@@ -16,6 +16,7 @@ export interface VisualizationPlan {
  * No expressions, component names, event handlers or executable code cross this boundary.
  */
 const toolkit: Record<Kind, Omit<VisualizationPlan, 'version' | 'objective' | 'representation'>> = {
+  routing: {relationship:'Dispatch new work among available backends, preserving queued, completed and rejected counts.',controls:['Send request','Complete work','Backend availability','Dispatch strategy','Reset'],observations:['Selected backend','Queues','Failures','Conserved total'],evaluation:'calculated'},
   simulation: { relationship: 'Linked geometry and readouts follow an authored mathematical relationship; domain claims still need review.', controls: ['Adjust inputs', 'Scrub timeline', 'Play or pause', 'Playback speed', 'Predict and test', 'Reset'], observations: ['Continuous motion', 'Shared relationships', 'Stage changes', 'Linked readouts'], evaluation: 'schematic' },
   illustration: { relationship: 'Compare illustrated conditions, predict a change and inspect the visible evidence.', controls: ['Condition selection', 'Compare conditions', 'Prediction and reflection', 'Play or pause steps', 'Reset'], observations: ['Spatial relationships', 'Visible changes', 'Before and after'], evaluation: 'schematic' },
   interface: { relationship: 'Interact with actual text, documents, requests or cached content.', controls: ['Inputs', 'Actions', 'Reset'], observations: ['Working interface', 'Local results'], evaluation: 'schematic' },
@@ -36,6 +37,7 @@ const toolkit: Record<Kind, Omit<VisualizationPlan, 'version' | 'objective' | 'r
 };
 export function planVisualization(exploration: InteractiveExploration): VisualizationPlan {
   const plan = { version: 1 as const, objective: exploration.question, representation: exploration.model.kind, ...toolkit[exploration.model.kind] };
+  if(exploration.model.kind==='simulation')return {...plan,controls:['Adjust inputs',...(exploration.model.playback===false?[]:['Play or pause','Playback speed']),'Predict and test','Reset'],observations:['Linked geometry',...(exploration.model.readouts.length?['Computed readouts']:[]),...(exploration.model.plot?['Linked plot']:[])]};
   return exploration.model.kind === 'illustration' && exploration.model.parts?.length ? { ...plan, controls: [...plan.controls, 'Part inspection'] } : plan;
 }
 export function withVisualizationPlan(exploration: InteractiveExploration): InteractiveExploration {

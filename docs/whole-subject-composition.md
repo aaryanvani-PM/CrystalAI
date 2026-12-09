@@ -49,3 +49,7 @@ Start `CRYSTAL_BENCHMARK_DIR=work/benchmark npm run dev` and open `/eval?case=je
 Outside the repository, `outputs/crystal-whole-subject-review.html` contains all conditions of the three final drawings, and `outputs/crystal-updated-jet.jpg` is the inspected live browser screenshot. The gallery snapshots have condition selection; the local application supplies the full inspection/practice controls.
 
 Review references: [NASA engine diagrams](https://www.grc.nasa.gov/www/k-12/airplane/aturbf.html), [NHLBI respiratory system](https://www.nhlbi.nih.gov/health/lungs/respiratory-system), and [Cloudflare load balancing](https://www.cloudflare.com/learning/performance/what-is-load-balancing/). These inform developer review, not automatic retrieval during generation.
+
+## Later interaction/review milestone
+
+The subsequent [interaction quality gate](interaction-quality-gate.md) adds enforceable learner actions, real request dispatch, rendered-frame model review and local SVG layout diagnostics. It also changes the development viewer to show the latest attempt even when rejected. Earlier timings and success counts on this page remain historical results for the earlier source version.

@@ -171,8 +171,16 @@ The client accepts validated preview/completion events. A complete safe picture 
 
 Provider usage, cached inputs, output/reasoning tokens, phase durations, repair counts, first validated preview time and dated token-cost estimates are now available in generation metadata. Unknown usage and unpriced models are explicitly incomplete, never treated as free.
 
-Run `node --import tsx scripts/benchmark.ts --out=work/benchmark/my-run --max-usd=5 --concurrency=2` for the fixed12-question comparison. Live calls use the configured OpenAI key and incur charges. Use `--pipeline=scene --models=gpt-6.1-terra` for the compact path. Each run saves its manifest, code hashes, outcomes and usage, including failures, without credentials. `work/` is ignored. The conservative spend guard includes reservations for calls with unknown usage and stops before another call can exceed its estimate cap; it is not a provider billing limit.
+Run `node --import tsx scripts/benchmark.ts --out=work/benchmark/my-run --max-usd=5 --concurrency=2` for the fixed 15-question regression suite. Live calls use the configured OpenAI key and incur charges. Use `--pipeline=scene --models=gpt-6.1-terra` for the compact path. Each run saves its manifest, code hashes, outcomes and usage, including failures, without credentials. `work/` is ignored. The conservative spend guard includes reservations for calls with unknown usage and stops before another call can exceed its estimate cap; it is not a provider billing limit.
 
 Set `CRYSTAL_BENCHMARK_DIR=work/benchmark` when starting the development server to use `/eval` for side-by-side measurements and interactive lesson review. This reader is opt-in and absent in production. The previous node-count evaluator remains in source; the new viewer separates structural generation success from teaching quality.
 
 See [the model comparison](docs/model-comparison.md) for exact prompts, measured results, costs, review findings and limitations.
+
+### Interaction selection and rendered review
+
+Scene generations now declare a learner-action contract. Parameter controls must change real geometry; state changes cannot be opacity-only. A new native `routing` lab executes request allocation, backend availability and conserved job counts. Existing calculators, poker and interfaces remain available.
+
+Set `AI_QUALITY_REVIEW=on` for a separate model review of rendered SVG frames and lesson claims, with at most one repair and re-review before completion. This normally adds a review request and can use up to four model calls. It is model review, not factual certification; failed checks preserve the previous saved lesson. The local development configuration enables it. Use `off` to keep deterministic checks without the extra model review.
+
+For the 20 short-question suite, add `--suite=interaction --review=on` to the benchmark command. The original default suite now includes 15 questions after additional regression cases. See [interaction quality gate](docs/interaction-quality-gate.md) for exact results, rejected lessons, costs, timing and limitations.

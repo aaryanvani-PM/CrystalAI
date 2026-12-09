@@ -6,7 +6,7 @@ export const TOKEN_PRICES: Record<string, { input: number; cached: number; outpu
   'gpt-6.1-terra': { input: 1, cached: 0.05, output: 5, source: 'https://developers.openai.com/api/docs/models/gpt-6.1-terra' },
   'gpt-6.2-sol': { input: 2, cached: 0.10, output: 10, source: 'https://developers.openai.com/api/docs/models/gpt-6.2-sol' },
 };
-export type GenerationPhase = 'planning' | 'drawing' | 'repair';
+export type GenerationPhase = 'planning' | 'drawing' | 'repair' | 'review';
 export interface GenerationCall {
   phase: GenerationPhase; model: string; elapsedMs: number; ok: boolean;
   usage?: TokenUsage; estimatedUsd?: number; error?: string;

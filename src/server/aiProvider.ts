@@ -113,18 +113,20 @@ export function createAIProvider(env: Environment = process.env, dependencies: {
           const schema = config.responseJsonSchema || config.responseSchema;
           if (!schema) throw new ProviderConfigurationError('A structured response schema is required.');
           const jsonSchema = strictOutputSchema(schema);
+          if(config.reviewImageDataUrl && (id!=='openai'||!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(config.reviewImageDataUrl)||config.reviewImageDataUrl.length>2000000))throw new ProviderConfigurationError('Unsupported review image.');
+          const callOutput = Number.isInteger(config.maxOutputTokens) ? Math.max(256, Math.min(maxOutput, config.maxOutputTokens)) : maxOutput;
           const streaming = id === 'openai' && typeof config.onPartialText === 'function';
           const body = {
             model,
             ...(streaming ? { stream: true, stream_options: { include_usage: true } } : {}),
             messages: [
               { role: 'system', content: `${config.systemInstruction || ''}\nReturn only JSON. ${mode === 'json_object' ? `Match this JSON Schema exactly: ${JSON.stringify(jsonSchema)}` : 'Use null for optional fields that do not apply.'}` },
-              { role: 'user', content: contents },
+              { role: 'user', content: config.reviewImageDataUrl ? [{type:'text',text:contents},{type:'image_url',image_url:{url:config.reviewImageDataUrl,detail:'high'}}] : contents },
             ],
             response_format: mode === 'json_schema'
               ? { type: 'json_schema', json_schema: { name: 'crystal_visual', strict: true, schema: jsonSchema } }
               : { type: 'json_object' },
-            ...(id === 'openai' ? { max_completion_tokens: maxOutput, reasoning_effort: reasoningEffort } : { max_tokens: maxOutput }),
+            ...(id === 'openai' ? { max_completion_tokens: callOutput, reasoning_effort: reasoningEffort } : { max_tokens: callOutput }),
             ...(id === 'deepseek' ? { thinking: { type: 'disabled' } } : {}),
             ...(id === 'openrouter' && mode === 'json_schema' ? { provider: { require_parameters: true } } : {}),
           };

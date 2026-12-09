@@ -79,12 +79,13 @@ test('native tools do not require artificial picture placeholders', () => {
 test('qualitative stages change actual geometry and reset to the authored base rather than accumulating changes', () => {
   const input = scene();
   input.steps[0].changes = [{markId:'opening',property:'height',value:80},{markId:'shell',property:'d',value:'M100 140Q400 100 700 140V300H100Z'}];
-  input.steps[1].changes = [{markId:'flow',property:'x2',value:350},{markId:'flow',property:'x',value:600}];
+  input.steps[1].changes = [{markId:'flow',property:'x2',value:350},{markId:'flow',property:'x',value:600},{markId:'label',property:'text',value:'Changed opening and flow'}];
   const model = compileSceneLesson(input,'Compare the two physical conditions.').exploration!.model;
   assert.equal(model.kind,'illustration'); if(model.kind!=='illustration') return;
   assert.equal(model.states[0].marks.find(m=>m.id==='opening')!.height,80);
   assert.equal(model.states[1].marks.find(m=>m.id==='opening')!.height,40);
   assert.notEqual(model.states[0].marks[0].d,model.states[1].marks[0].d);
+  assert.equal(model.states[1].marks.find(m=>m.id==='label')!.text,'Changed opening and flow');
   const unsafe = structuredClone(input); unsafe.steps[0].changes![1].value = 'M0 0<script>';
   assert.throws(()=>compileSceneLesson(unsafe,'Unsafe path.'));
   const wrong = structuredClone(input); wrong.steps[0].changes = [{markId:'shell',property:'height',value:20}];

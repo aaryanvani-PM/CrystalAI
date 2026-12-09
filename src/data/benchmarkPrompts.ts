@@ -1,3 +1,4 @@
+import {INTERACTION_BENCHMARK_PROMPTS} from './interactionBenchmarks';
 /** Frozen short queries. Expectations support review; they are never added to the user's prompt. */
 export const BENCHMARK_PROMPTS = [
   { id: 'jet', category: 'Engineering', prompt: 'How does a jet engine work?', mustShow: ['One recognizable longitudinal engine cutaway contains correctly ordered compressor, combustor, turbine and nozzle.', 'The turbine drives the compressor through a shared shaft.', 'Rearward accelerated air and forward thrust are distinguished.'], redFlags: ['Loose propeller icons in place of axial stages', 'Disconnected nozzle', 'Fabricated performance figures'], source: 'https://www.grc.nasa.gov/www/k-12/airplane/aturbf.html' },
@@ -16,3 +17,5 @@ export const BENCHMARK_PROMPTS = [
   { id: 'index', category: 'Software', prompt: 'How does a database index speed up a search?', mustShow: ['A data table and index are distinct.', 'A lookup narrows the search before locating records.', 'Read benefits and write/storage trade-offs are explicit.'], redFlags: ['Every database index is one hash map', 'Faster text with no visible search difference', 'Invented measured latency'], source: 'https://www.postgresql.org/docs/current/indexes-intro.html' },
   { id: 'encryption', category: 'Software', prompt: 'How does public key encryption work?', mustShow: ['A public/private key pair has distinct roles.', 'Sender encrypts with the recipient public key.', 'Recipient decrypts with the matching private key.'], redFlags: ['Public key decrypts private messages', 'Confusing encryption with signing', 'Claims of perfect security from toy arithmetic'], source: 'https://www.cloudflare.com/learning/ssl/how-does-public-key-encryption-work/' },
 ] as const;
+
+export const REVIEW_PROMPTS=[...BENCHMARK_PROMPTS,...INTERACTION_BENCHMARK_PROMPTS];

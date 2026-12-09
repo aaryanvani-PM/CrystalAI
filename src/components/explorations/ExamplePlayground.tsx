@@ -1,3 +1,4 @@
+import { RoutingExploration } from './RoutingExploration';
 import { ContextIllustration } from './ContextIllustration';
 import { SimulationExploration } from './SimulationExploration';
 import { IllustrationExploration } from './IllustrationExploration';
@@ -31,6 +32,7 @@ export function ExamplePlayground({ exploration, presentation }: { exploration: 
   else if (model.kind === 'interface') visual = <InterfaceExploration model={model} />;
   else if (model.kind === 'loan' || model.kind === 'inflation' || model.kind === 'budget') visual = <FinancialExploration model={model} />;
   else if (model.kind === 'dice') visual = <DiceExploration model={model} />;
+  else if (model.kind === 'routing') visual = <RoutingExploration model={model} />;
   else if (model.kind === 'queue') visual = <QueueExploration model={model} />;
   else if (model.kind === 'poker-decision') visual = <PokerExploration model={model} />;
   else if (model.kind === 'representation') visual = <RepresentationExample visual={model} onInteract={explore} initialBoundary={preset?.frame.boundary} />;

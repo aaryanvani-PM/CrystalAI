@@ -74,7 +74,7 @@ test('single-request route returns validated lessons with usage metrics and pres
   const {createApp}=await import('../server');const {createAIProvider}=await import('../src/server/aiProvider');
   let count=0;let reject=false;const reports:any[]=[];
   const provider=createAIProvider({AI_PROVIDER:'openai',AI_MODELS:'gpt-6-luna',OPENAI_API_KEY:'test'});
-  const app=createApp({provider,generationMode:'scene',onGenerationMetrics:m=>reports.push(m),generate:async()=>{count++;return{text:JSON.stringify(reject?{...vessel,objects:[]}:vessel),usage:{inputTokens:100,cachedInputTokens:0,outputTokens:100,reasoningTokens:20}};}});
+  const app=createApp({provider,generationMode:'scene',qualityReview:false,onGenerationMetrics:m=>reports.push(m),generate:async()=>{count++;return{text:JSON.stringify(reject?{...vessel,objects:[]}:vessel),usage:{inputTokens:100,cachedInputTokens:0,outputTokens:100,reasoningTokens:20}};}});
   const server=app.listen(0,'127.0.0.1');await new Promise<void>(r=>server.once('listening',r));
   try{
     const url=`http://127.0.0.1:${(server.address() as any).port}/api/infographic/generate`;
@@ -97,7 +97,7 @@ test('open custom paths accept no fill and remain non-executable',()=>{
 test('streaming route emits a fully validated preview and completion as separate JSON lines',async()=>{
  const {createApp}=await import('../server');const {createAIProvider}=await import('../src/server/aiProvider');
  const provider=createAIProvider({AI_PROVIDER:'openai',AI_MODELS:'gpt-6-luna',OPENAI_API_KEY:'test'});
- const app=createApp({provider,generationMode:'scene',generate:async(_m,_p,config)=>{
+ const app=createApp({provider,generationMode:'scene',qualityReview:false,generate:async(_m,_p,config)=>{
    const core={title:vessel.title,takeaway:vessel.takeaway,continuous:vessel.continuous,objects:vessel.objects,connections:vessel.connections,arrows:vessel.arrows,steps:vessel.steps};
    config.onPartialText(JSON.stringify(core).slice(0,-1)+',"definition":"Partial');
    return{text:JSON.stringify(vessel)};

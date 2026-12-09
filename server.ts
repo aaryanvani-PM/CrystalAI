@@ -723,7 +723,7 @@ function safeExtractJson(raw: string): any {
 
 // ---------------- API Routes ----------------
 // Dependency injection lets tests exercise successful and failed provider responses without keys.
-export function createApp(options: { generate?: Generate; provider?: AIProvider; hasApiKey?: () => boolean; storageDirectory?: string; generationMode?: 'legacy' | 'scene'; benchmarkDirectory?: string; onGenerationMetrics?: (metrics: GenerationMetrics) => void; designConcept?: (question: string, generate: Generate, model: string, timeout: number) => Promise<ConceptDesign | undefined> } = {}) {
+export function createApp(options: { generate?: Generate; provider?: AIProvider; hasApiKey?: () => boolean; storageDirectory?: string; generationMode?: 'legacy' | 'scene'; qualityReview?: boolean; benchmarkDirectory?: string; onGenerationMetrics?: (metrics: GenerationMetrics) => void; designConcept?: (question: string, generate: Generate, model: string, timeout: number) => Promise<ConceptDesign | undefined> } = {}) {
 const storageDirectory = options.storageDirectory || DATA_DIR;
 fs.mkdirSync(storageDirectory, { recursive: true });
 const PROJECTS_FILE = path.join(storageDirectory, 'projects.json');
@@ -839,11 +839,11 @@ app.post('/api/infographic/generate', async (req: Request, res: Response): Promi
     const emit = (value: unknown) => { if (!res.destroyed && !res.writableEnded) res.write(JSON.stringify(value) + String.fromCharCode(10)); };
     if (streamed) { res.type('application/x-ndjson'); res.setHeader('X-Accel-Buffering', 'no'); res.setHeader('Cache-Control', 'no-cache, no-transform'); res.flushHeaders(); }
     try {
-      const result = await generateSceneLesson(prompt, requestGenerate, modelsToTry[0], GENERATION_BUDGET.singleModel, streamed ? preview => { validateGeneratedVisual(preview.exploration!, prompt); validateExplorationTopic(preview.exploration!, prompt); preview.generationInfo = { origin: 'ai', numbers: 'illustrative', provider: provider.id, model: modelsToTry[0] }; trace.visualReady(); emit({ type: 'preview', lesson: preview }); } : undefined);
+      const result = await generateSceneLesson(prompt, requestGenerate, modelsToTry[0], (options.qualityReview ?? process.env.AI_QUALITY_REVIEW === 'on') ? GENERATION_BUDGET.total : GENERATION_BUDGET.singleModel, streamed ? preview => { validateGeneratedVisual(preview.exploration!, prompt); validateExplorationTopic(preview.exploration!, prompt); preview.generationInfo = { origin: 'ai', numbers: 'illustrative', provider: provider.id, model: modelsToTry[0] }; trace.visualReady(); emit({ type: 'preview', lesson: preview }); } : undefined, {qualityReview: options.qualityReview ?? process.env.AI_QUALITY_REVIEW === 'on', onPhase:phase=>trace.phase(phase)});
       validateGeneratedVisual(result.exploration!, prompt);
       validateExplorationTopic(result.exploration!, prompt);
       const performance = trace.snapshot();
-      result.generationInfo = { origin: 'ai', numbers: 'illustrative', provider: provider.id, model: modelsToTry[0], performance };
+      result.generationInfo = { ...result.generationInfo, origin: 'ai', numbers: 'illustrative', provider: provider.id, model: modelsToTry[0], performance };
       console.info('Scene generation completed:', { model: modelsToTry[0], elapsedMs: performance.elapsedMs, firstValidatedVisualMs: performance.firstValidatedVisualMs, estimatedUsd: performance.estimatedUsd });
       if (streamed) { emit({ type: 'complete', lesson: result }); res.end(); } else res.json(result);
     } catch(error) { const failure = generationFailure(error); if (streamed) { emit({ type: 'error', code: failure.code, error: failure.error }); res.end(); } else res.status(failure.status).json({ code: failure.code, error: failure.error }); }

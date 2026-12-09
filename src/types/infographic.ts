@@ -301,6 +301,7 @@ export interface MinimalInfographicData {
     numbers: 'illustrative' | 'user-provided';
     model?: string;
     performance?: import('../server/generationMetrics').GenerationMetrics;
+    quality?: import('../utils/lessonReview').QualityRecord;
   };
   teachingPlan?: { interaction?: 'continuous' | 'discrete' | 'calculated' | 'decision' | 'interface'; goal: string; learnerAction: string; evidence: string; transferQuestion: string };
   supportingViews?: Array<{ id: string; title: string; purpose: 'context' | 'comparison' | 'mechanism'; why: string; exploration: InteractiveExploration }>;
@@ -377,10 +378,11 @@ export interface PokerDecisionModel {
   kind: 'poker-decision'; initialPot: number; startingStack: number; riverBet: number; winProbability: number;
 }
 export interface InteractiveExploration {
+  interaction?: import('../utils/interactionContract').InteractionContract;
   plan?: import('../utils/visualizationPlan').VisualizationPlan;
   title: string; question: string; assumptions: string[];
   example?: { title: string; context: string };
-  model: RepresentationVisual | CompoundInterestModel | DecayModel | ProportionalModel | ScenarioModel | RatioModel | EventsModel | StatesModel | PokerDecisionModel | QueueModel | import('./visualLab').VisualLabModel | import('./simulation').SimulationModel;
+  model: import('../utils/routing').RoutingModel | RepresentationVisual | CompoundInterestModel | DecayModel | ProportionalModel | ScenarioModel | RatioModel | EventsModel | StatesModel | PokerDecisionModel | QueueModel | import('./visualLab').VisualLabModel | import('./simulation').SimulationModel;
 }
 /** A scene is a complete visual, without nesting another lesson. */
 export type LessonSceneContent = Omit<MinimalInfographicData, 'lesson'>;

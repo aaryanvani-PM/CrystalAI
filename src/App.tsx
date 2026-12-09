@@ -344,7 +344,7 @@ export default function App() {
         {/* Primary Canvas (Visible Above the Fold at 1440×900 and 390×844) */}
         <div ref={canvasViewportRef} data-tour="tour-canvas" className="w-full min-w-0 max-w-full">
           {isLoading && generationPreview ? (
-            <div className="space-y-3"><p role="status" className="text-sm text-emerald-200">Your visual is ready. Finishing the explanation…</p><InfographicCanvas data={generationPreview} isPreview /></div>
+            <div className="space-y-3"><p role="status" className="text-sm text-emerald-200">Your visual is ready. Checking the lesson and finishing the explanation…</p><InfographicCanvas data={generationPreview} isPreview /></div>
           ) : isLoading ? (
             <div className="w-full flex justify-center">
               <SynthesisLoadingState promptText={currentPrompt} />
