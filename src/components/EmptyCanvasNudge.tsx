@@ -1,3 +1,4 @@
+import { TEMPLATES_DATA } from '../data/templateGalleryData';
 import React from 'react';
 import { Sparkles, ArrowDown, ArrowUp, Layers, Play, LayoutTemplate } from 'lucide-react';
 
@@ -6,40 +7,11 @@ interface Props {
   onOpenTemplates: () => void;
 }
 
-const QUICK_STARTERS = [
-  {
-    idx: 21,
-    emoji: '🏠',
-    domain: 'Finance',
-    title: 'How does a mortgage work?',
-    desc: 'Pre-approval, appraisal, underwriting checks, and closing',
-    accent: 'hover:border-amber-500/50 hover:bg-amber-950/20 text-amber-400',
-  },
-  {
-    idx: 22,
-    emoji: '☕',
-    domain: 'Sleep',
-    title: 'How does caffeine affect sleep?',
-    desc: '5-hour half-life, blocked adenosine, and less deep sleep',
-    accent: 'hover:border-emerald-500/50 hover:bg-emerald-950/20 text-emerald-400',
-  },
-  {
-    idx: 23,
-    emoji: '⚖️',
-    domain: 'Civics',
-    title: 'How does a bill become law?',
-    desc: 'Drafting, committee edits, chamber votes, sign or veto',
-    accent: 'hover:border-sky-500/50 hover:bg-sky-950/20 text-sky-400',
-  },
-  {
-    idx: 25,
-    emoji: '🛡️',
-    domain: 'Biology',
-    title: 'How do vaccines train immunity?',
-    desc: 'Harmless antigen, antibodies, and long-term memory cells',
-    accent: 'hover:border-cyan-500/50 hover:bg-cyan-950/20 text-cyan-400',
-  },
-];
+const QUICK_STARTERS = ['generative-ai', 'system-queue', 'compound-interest', 'photosynthesis'].map(slug => {
+  const template = TEMPLATES_DATA.find(item => item.id === `template-${slug}`)!;
+  return { idx: template.sampleIndex, emoji: template.domainEmoji, domain: template.category,
+    title: template.title, desc: template.subtitle, accent: 'hover:border-emerald-500/50 hover:bg-emerald-950/20 text-emerald-300' };
+});
 
 export const EmptyCanvasNudge: React.FC<Props> = ({ onSelectSample, onOpenTemplates }) => {
   return (
@@ -113,7 +85,7 @@ export const EmptyCanvasNudge: React.FC<Props> = ({ onSelectSample, onOpenTempla
       {/* Quick Launch Blueprint Cards */}
       <div className="relative z-10 w-full max-w-3xl flex flex-col items-center gap-3">
         <div className="text-[11px] font-mono uppercase tracking-wider text-zinc-500 font-medium">
-          Popular Instant Blueprints:
+          Start with an interactive example:
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 w-full">
@@ -153,7 +125,7 @@ export const EmptyCanvasNudge: React.FC<Props> = ({ onSelectSample, onOpenTempla
           className="mt-3 flex items-center gap-2 px-4 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-zinc-700/80 text-xs font-medium transition-colors cursor-pointer shadow-xs"
         >
           <LayoutTemplate className="w-3.5 h-3.5 text-zinc-400" />
-          <span>Or explore all 21 multi-domain templates in gallery</span>
+          <span>Explore all {TEMPLATES_DATA.length} concept templates</span>
         </button>
       </div>
     </div>

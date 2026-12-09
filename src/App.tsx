@@ -1,3 +1,5 @@
+import { postLessonStream } from './utils/lessonStream';
+import { refreshCuratedSample } from './utils/curatedSamples';
 import React, { useState, useEffect, useRef } from 'react';
 import { type MinimalInfographicData } from './types/infographic';
 import { SAMPLE_INFOGRAPHICS } from './data/sampleInfographics';
@@ -17,7 +19,7 @@ import { AlertCircle, CheckCircle2, Loader2, RotateCcw, Sliders, Share2, Downloa
 
 const IS_DEV = import.meta.env.DEV;
 const LazyEvalPage = IS_DEV
-  ? React.lazy(() => import('./components/EvalPage').then((m) => ({ default: m.EvalPage })))
+  ? React.lazy(() => import('./components/BenchmarkPage').then((m) => ({ default: m.BenchmarkPage })))
   : null;
 import {
   loadPersistedInfographic,
@@ -30,14 +32,15 @@ import {
 import { parseInfographic } from './utils/infographicValidation';
 import { postJsonWithRetry } from './utils/api';
 
-const DEFAULT_EVERYDAY_SAMPLE_INDEX = 21; // "How does a mortgage work?"
+const DEFAULT_CONCEPT = TEMPLATES_DATA.find(template => template.id === 'template-generative-ai')!.data;
 
 export default function App() {
-  // Start with a live everyday diagram visible on first load at 1440×900 and 390×844
+  // New visitors start with a ready-to-explore AI lesson. Saved work remains untouched.
   const [data, setData] = useState<MinimalInfographicData | null>(
-    () => { const initial = hasPersistedData() ? loadPersistedInfographic() : SAMPLE_INFOGRAPHICS[DEFAULT_EVERYDAY_SAMPLE_INDEX] || SAMPLE_INFOGRAPHICS[0]; return initial; }
+    () => { const initial = hasPersistedData() ? refreshCuratedSample(loadPersistedInfographic(), TEMPLATES_DATA.map(template => template.data)) : DEFAULT_CONCEPT; return initial; }
   );
   const [isLoading, setIsLoading] = useState(false);
+  const [generationPreview, setGenerationPreview] = useState<MinimalInfographicData | null>(null);
   const [isAiRefining, setIsAiRefining] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -162,18 +165,16 @@ export default function App() {
   const handleGenerate = async (prompt: string) => {
     try {
       setIsLoading(true);
+      setGenerationPreview(null);
       setErrorMessage(null);
       setCurrentPrompt(prompt);
       scrollToCanvas();
 
-      const generated = await postJsonWithRetry<MinimalInfographicData>(
-        '/api/infographic/generate',
-        { prompt },
-        1
-      );
+      const generated = await postLessonStream(prompt, setGenerationPreview);
       lesson.replaceDocument(parseInfographic(generated));
       showToast('Infographic generated!');
     } catch (err: any) {
+      setGenerationPreview(null);
       console.error('Generation error:', err);
       setErrorMessage(err?.message || 'Failed to generate infographic. Please try again.');
     } finally {
@@ -333,6 +334,7 @@ export default function App() {
           onGenerate={handleGenerate}
           isLoading={isLoading || isAiRefining}
           onOpenTemplates={() => setIsTemplateGalleryOpen(true)}
+          onSelectExample={id => { const template = TEMPLATES_DATA.find(item => item.id === id); if (template) handleSelectTemplate(template); }}
           onStartTour={() => setIsTourOpen(true)}
           onOpenEval={IS_DEV ? openEvalPage : undefined}
           currentPrompt={currentPrompt}
@@ -341,7 +343,9 @@ export default function App() {
 
         {/* Primary Canvas (Visible Above the Fold at 1440×900 and 390×844) */}
         <div ref={canvasViewportRef} data-tour="tour-canvas" className="w-full min-w-0 max-w-full">
-          {isLoading ? (
+          {isLoading && generationPreview ? (
+            <div className="space-y-3"><p role="status" className="text-sm text-emerald-200">Your visual is ready. Checking the lesson and finishing the explanation…</p><InfographicCanvas data={generationPreview} isPreview /></div>
+          ) : isLoading ? (
             <div className="w-full flex justify-center">
               <SynthesisLoadingState promptText={currentPrompt} />
             </div>

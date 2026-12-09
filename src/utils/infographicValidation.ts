@@ -1,3 +1,4 @@
+import { qualityRecordSchema } from './lessonReview';
 import { z } from 'zod';
 import { explorationSchema, representationVisualSchema } from './explorationValidation';
 export { representationVisualSchema } from './explorationValidation';
@@ -69,9 +70,16 @@ export const conceptBasicsSchema = z.object({
   if (new Set(terms).size !== terms.length) ctx.addIssue({ code: 'custom', path: ['terms'], message: 'Define each term only once.' });
 });
 
+const perfCount = z.number().int().nonnegative().max(1e9);
+const performanceSchema = z.object({ firstValidatedVisualMs: perfCount.optional(), elapsedMs: perfCount, calls: z.array(z.object({ phase: z.enum(['planning', 'drawing', 'repair', 'review']), model: z.string().max(120), elapsedMs: perfCount, ok: z.boolean(), usage: z.object({ inputTokens: perfCount, cachedInputTokens: perfCount, outputTokens: perfCount, reasoningTokens: perfCount, serviceTier: z.string().max(20).optional() }).optional(), estimatedUsd: z.number().nonnegative().max(1e4).optional(), error: z.string().max(48).optional() })).max(20), repairCalls: perfCount, inputTokens: perfCount, outputTokens: perfCount, estimatedUsd: z.number().nonnegative().max(1e4), costComplete: z.boolean(), pricingCheckedOn: z.iso.date() });
+
 const cardObjectSchema = z.object({
+  references: z.array(z.object({ title: z.string().trim().min(1).max(120), url: z.url().startsWith('https://').max(2048) })).min(1).max(8).optional(),
+  reviewedOn: z.iso.date().optional(),
   basics: conceptBasicsSchema.optional(),
   exploration: explorationSchema.optional(),
+  teachingPlan: z.strictObject({ interaction: z.enum(['continuous', 'discrete', 'calculated', 'decision', 'interface']).optional(), goal: z.string().min(1).max(180), learnerAction: z.string().min(1).max(180), evidence: z.string().min(1).max(180), transferQuestion: z.string().min(1).max(180) }).optional(),
+  supportingViews: z.array(z.strictObject({ id: z.string().min(1).max(48), title: z.string().min(1).max(60), purpose: z.enum(['context', 'comparison', 'mechanism']), why: z.string().min(1).max(180), exploration: explorationSchema })).max(2).optional(),
   id: text, title: text, subtitle: z.string(),
   cardType: z.enum(['interactive', 'flow', 'stepper-pipeline', 'scenario-area', 'dynamic-slider-schedule']),
   flowConfig: flow.optional(), pipelineConfig: pipeline.optional(), sliderConfig: slider.optional(),
@@ -79,11 +87,18 @@ const cardObjectSchema = z.object({
   currentSliderValue: number.optional(), metrics: z.array(metric).optional(), chartData: chart.optional(),
   annotations: z.array(annotation).optional(), insightHighlight: insight.optional(),
   explanation: z.object({ learningGoal: text, takeaway: text, assumptions: z.array(text).max(6), example: optionalText }).optional(),
-  generationInfo: z.object({ origin: z.enum(['ai', 'sample']), numbers: z.enum(['illustrative', 'user-provided']), model: optionalText }).optional(),
+  generationInfo: z.object({ provider: z.enum(['gemini', 'openai', 'deepseek', 'openrouter', 'groq', 'opencode']).optional(), origin: z.enum(['ai', 'sample']), numbers: z.enum(['illustrative', 'user-provided']), model: optionalText, quality: qualityRecordSchema.optional(), performance: performanceSchema.optional() }).optional(),
   originalPrompt: optionalText, createdAt: number, updatedAt: number,
 });
 
 function validateCard(value: z.infer<typeof cardObjectSchema>, ctx: z.RefinementCtx) {
+  const views = value.supportingViews || [];
+  const interaction = value.teachingPlan?.interaction, kind = value.exploration?.model.kind;
+  const supported = interaction === 'continuous' ? ['simulation', 'queue'] : interaction === 'decision' ? ['poker-decision'] : interaction === 'interface' ? ['interface', 'routing'] : interaction === 'discrete' ? ['illustration', 'states', 'events', 'scenarios'] : ['compound-interest', 'decay', 'proportional', 'ratio', 'representation', 'loan', 'inflation', 'budget', 'dice', 'simulation'];
+  if (interaction && kind && !supported.includes(kind)) ctx.addIssue({ code: 'custom', path: ['teachingPlan', 'interaction'], message: 'The primary renderer must support the planned interaction. Continuous motion cannot be delivered as fixed illustration states.' });
+  if (new Set(views.map(v => v.id)).size !== views.length) ctx.addIssue({ code: 'custom', path: ['supportingViews'], message: 'Supporting views need unique identities.' });
+  const signatures = [value.exploration, ...views.map(v => v.exploration)].filter(Boolean).map(e => JSON.stringify(e!.model));
+  if (new Set(signatures).size !== signatures.length) ctx.addIssue({ code: 'custom', path: ['supportingViews'], message: 'Supporting views must add a different representation or relationship.' });
   if (value.cardType === 'interactive') {
     if (!value.exploration) ctx.addIssue({ code: 'custom', path: ['exploration'], message: 'An interactive lesson needs an exploration.' });
   } else {

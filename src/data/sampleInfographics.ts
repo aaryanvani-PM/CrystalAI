@@ -1,6 +1,8 @@
+import { CURATED_LESSONS } from './conceptTemplates';
+import { COMPOUND_EXPLORATION, POKER_EXAMPLE, SYSTEM_DESIGN_EXAMPLE } from './interactiveExamples';
 import { MinimalInfographicData } from '../types/infographic';
 
-export const SAMPLE_INFOGRAPHICS: MinimalInfographicData[] = [
+const LEGACY_INFOGRAPHICS: MinimalInfographicData[] = [
   // 1. Health & Fitness: Cardio Timing & Substrates (Scenario Switcher + Area Chart)
   {
     id: 'sample-cardio-timing',
@@ -2482,56 +2484,11 @@ export const SAMPLE_INFOGRAPHICS: MinimalInfographicData[] = [
   {
     id: 'sample-compound-interest',
     title: 'How Compound Interest Grows',
-    subtitle: 'Why reinvesting interest turns steady deposits into exponential growth',
-    cardType: 'flow',
-    flowConfig: {
-      layout: 'cycle',
-      nodes: [
-        { id: 'deposit', label: 'Initial Principal', icon: 'PiggyBank', shortNote: 'Starting deposit + monthly add' },
-        { id: 'interest', label: 'Earns Interest', icon: 'Percent', shortNote: 'Applied to current balance' },
-        { id: 'reinvest', label: 'Gains Stay Invested', icon: 'RefreshCw', shortNote: 'Interest joins your principal' },
-        { id: 'larger', label: 'Larger Base Balance', icon: 'Layers', shortNote: 'Next cycle earns on old gains' },
-        { id: 'snowball', label: 'Exponential Growth', icon: 'TrendingUp', shortNote: 'Curve steepens over decades' },
-      ],
-      edges: [
-        { from: 'deposit', to: 'interest', verb: 'generates yield' },
-        { from: 'interest', to: 'reinvest', verb: 'adds to balance' },
-        { from: 'reinvest', to: 'larger', verb: 'grows principal' },
-        { from: 'larger', to: 'snowball', verb: 'multiplies gain' },
-        { from: 'snowball', to: 'interest', verb: 'compounds again' },
-      ],
-      steps: [
-        {
-          stepNumber: 1,
-          shortName: 'Start Base',
-          description: 'You put money into an account or investment that pays a percentage return each period.',
-          activeNodeIds: ['deposit'],
-          why: 'Starting early gives your balance more compounding cycles to multiply.',
-        },
-        {
-          stepNumber: 2,
-          shortName: 'Earn Yield',
-          description: 'At the end of each period, interest is calculated on the entire current balance.',
-          activeNodeIds: ['interest'],
-          why: 'Even modest annual rates add up dramatically when repeated year after year.',
-        },
-        {
-          stepNumber: 3,
-          shortName: 'Reinvest',
-          description: 'Instead of withdrawing the payout, the earned interest folds straight into your balance.',
-          activeNodeIds: ['reinvest', 'larger'],
-          why: 'Future returns now earn interest on both your deposits and prior interest.',
-          watchOut: 'High annual fees quietly shrink the base and compound against you.',
-        },
-        {
-          stepNumber: 4,
-          shortName: 'Snowball',
-          description: 'Each loop produces a larger dollar gain than the last, turning a flat slope into a steep curve.',
-          activeNodeIds: ['snowball'],
-          why: 'In later years, annual interest earned can surpass your own yearly contributions.',
-        },
-      ],
-    },
+    subtitle: 'Compare simple and compound interest on one deposit over time.',
+    cardType: 'interactive',
+    exploration: COMPOUND_EXPLORATION,
+    basics: { term: 'Compound interest', meaning: 'Interest earns more interest when it stays in the balance.', terms: [{ term: 'Principal', meaning: 'The starting deposit before any interest is added.' }], miniExample: { before: 'Start with ₹100,000 at 10% per year.', change: 'Year one adds ₹10,000 in interest.', after: 'Year two adds ₹11,000 because the earlier interest also earns interest.' } },
+    explanation: { learningGoal: 'See how reinvested interest changes growth.', takeaway: 'Compounding earns interest on past interest as well as the original deposit.', assumptions: ['One deposit with annual compounding at a constant illustrative rate; no fees or taxes.'] },
     originalPrompt: 'How does compound interest grow?',
     createdAt: Date.now(),
     updatedAt: Date.now(),
@@ -2610,8 +2567,16 @@ export const SAMPLE_INFOGRAPHICS: MinimalInfographicData[] = [
     createdAt: Date.now(),
     updatedAt: Date.now(),
   },
+  POKER_EXAMPLE,
+  SYSTEM_DESIGN_EXAMPLE,
 ];
 
 
 
 
+
+// Keep legacy IDs and ordinal positions loadable; featured examples use reviewed replacements.
+export const SAMPLE_INFOGRAPHICS: MinimalInfographicData[] = [
+  ...LEGACY_INFOGRAPHICS.map(old => CURATED_LESSONS.find(current => current.id === old.id) || old),
+  ...CURATED_LESSONS.filter(current => !LEGACY_INFOGRAPHICS.some(old => old.id === current.id)),
+];

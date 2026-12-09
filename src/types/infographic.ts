@@ -229,6 +229,9 @@ export interface PipelineStep {
 }
 
 export interface MinimalInfographicData {
+  /** Public concept references for reviewed examples; no search-volume ranking is implied. */
+  references?: Array<{ title: string; url: string }>;
+  reviewedOn?: string;
   id: string;
   /** Infographic headline (≤ 60 chars). */
   title: string;
@@ -294,9 +297,14 @@ export interface MinimalInfographicData {
   };
   generationInfo?: {
     origin: 'ai' | 'sample';
+    provider?: 'gemini' | 'openai' | 'deepseek' | 'openrouter' | 'groq' | 'opencode';
     numbers: 'illustrative' | 'user-provided';
     model?: string;
+    performance?: import('../server/generationMetrics').GenerationMetrics;
+    quality?: import('../utils/lessonReview').QualityRecord;
   };
+  teachingPlan?: { interaction?: 'continuous' | 'discrete' | 'calculated' | 'decision' | 'interface'; goal: string; learnerAction: string; evidence: string; transferQuestion: string };
+  supportingViews?: Array<{ id: string; title: string; purpose: 'context' | 'comparison' | 'mechanism'; why: string; exploration: InteractiveExploration }>;
   lesson?: VisualLesson;
   originalPrompt?: string;
   createdAt: number;
@@ -344,7 +352,7 @@ export interface ScenarioModel {
 }
 /** Exact part/whole arithmetic, without predicting a downstream score. */
 export interface RatioModel {
-  kind: 'ratio'; part: number; whole: number; maxWhole: number;
+  kind: 'ratio'; part: number; whole: number; maxWhole: number; discrete?: boolean;
   partLabel: string; wholeLabel: string; remainderLabel: string; unit: string;
 }
 /** Clickable illustrative observations, not a model of their downstream effects. */
@@ -361,10 +369,20 @@ export interface StatesModel {
     connections: Array<{ from: string; to: string; label: string; active: boolean }>;
   }>;
 }
+/** Reusable finite-buffer flow: servers/requests, counters/people, machines/jobs. */
+export interface QueueModel {
+  kind: 'queue'; sourceLabel: string; workerLabel: string; unit: string;
+  arrivalsPerTick: number; servicePerWorker: number; workers: number; bufferCapacity: number;
+}
+export interface PokerDecisionModel {
+  kind: 'poker-decision'; initialPot: number; startingStack: number; riverBet: number; winProbability: number;
+}
 export interface InteractiveExploration {
+  interaction?: import('../utils/interactionContract').InteractionContract;
+  plan?: import('../utils/visualizationPlan').VisualizationPlan;
   title: string; question: string; assumptions: string[];
   example?: { title: string; context: string };
-  model: RepresentationVisual | CompoundInterestModel | DecayModel | ProportionalModel | ScenarioModel | RatioModel | EventsModel | StatesModel;
+  model: import('../utils/routing').RoutingModel | RepresentationVisual | CompoundInterestModel | DecayModel | ProportionalModel | ScenarioModel | RatioModel | EventsModel | StatesModel | PokerDecisionModel | QueueModel | import('./visualLab').VisualLabModel | import('./simulation').SimulationModel;
 }
 /** A scene is a complete visual, without nesting another lesson. */
 export type LessonSceneContent = Omit<MinimalInfographicData, 'lesson'>;

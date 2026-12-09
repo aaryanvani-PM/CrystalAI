@@ -26,8 +26,9 @@ function buildFrames(model: Model): ExampleFrame[] {
       });
     }
     case 'ratio': {
-      const nextPart = model.part >= model.whole ? model.part / 2 : Math.min(model.whole, model.part + model.whole / 4);
-      const nextWhole = model.whole < model.maxWhole ? Math.min(model.maxWhole, model.whole * 2) : Math.max(1, nextPart, model.whole * 0.75);
+      const quantize = (n: number) => model.discrete ? Math.round(n) : n;
+      const nextPart = quantize(model.part >= model.whole ? model.part / 2 : Math.min(model.whole, model.part + model.whole / 4));
+      const nextWhole = quantize(model.whole < model.maxWhole ? Math.min(model.maxWhole, model.whole * 2) : Math.max(1, nextPart, model.whole * 0.75));
       return [model, { ...model, part: nextPart }, { ...model, part: nextPart, whole: nextWhole }].map((next, i) => ({ label: ['Starting share', `Change ${model.partLabel.toLowerCase()}`, `Change ${model.wholeLabel.toLowerCase()}`][i], model: next, note: `${n(next.part)} ${model.unit} out of ${n(next.whole)} ${model.unit} = ${n(next.part / next.whole * 100)}%. ${i === 1 ? 'The total stays fixed.' : i === 2 ? 'The part stays fixed while the total changes.' : 'Watch the filled share.'}` }));
     }
     case 'decay': {
@@ -47,6 +48,9 @@ function buildFrames(model: Model): ExampleFrame[] {
       });
     }
     case 'states': return model.states.map((s, stateIndex) => ({ label: s.label.replace(/^\d+[.)]\s*/, ''), note: s.caption, model, stateIndex }));
+    case 'simulation': case 'illustration': case 'interface': case 'loan': case 'inflation': case 'budget': case 'dice': return [];
+    case 'routing': case 'queue': return []; // Live simulation owns its timeline.
+    case 'poker-decision': return []; // Decisions advance the same stateful table.
     case 'scenarios': return []; // Readable legacy content, with no invented numerical example.
   }
 }

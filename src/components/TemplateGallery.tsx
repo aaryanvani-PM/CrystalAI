@@ -1,3 +1,5 @@
+import { SafeExploration } from './explorations/SafeExploration';
+import { ConceptReferences } from './ConceptReferences';
 import React, { useState, useMemo, useEffect } from 'react';
 import { MinimalInfographicData } from '../types/infographic';
 import { TEMPLATES_DATA, TemplateItem, TemplateCategory } from '../data/templateGalleryData';
@@ -33,7 +35,6 @@ export const TemplateGallery: React.FC<Props> = ({
   currentTemplateId,
 }) => {
   const [activeCategory, setActiveCategory] = useState<TemplateCategory>('All');
-  const [activeArchetype, setActiveArchetype] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [previewTemplate, setPreviewTemplate] = useState<TemplateItem | null>(null);
 
@@ -83,11 +84,6 @@ export const TemplateGallery: React.FC<Props> = ({
         return false;
       }
 
-      // Archetype filter
-      if (activeArchetype !== 'all' && item.archetype !== activeArchetype) {
-        return false;
-      }
-
       // Search match
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
@@ -101,7 +97,7 @@ export const TemplateGallery: React.FC<Props> = ({
 
       return true;
     });
-  }, [activeCategory, activeArchetype, searchQuery]);
+  }, [activeCategory, searchQuery]);
 
   if (!isOpen) return null;
 
@@ -110,7 +106,7 @@ export const TemplateGallery: React.FC<Props> = ({
     { id: 'Tech', label: 'Tech & Systems', emoji: '💻', icon: <Cpu className="w-3.5 h-3.5" /> },
     { id: 'Health', label: 'Health & Fitness', emoji: '🏃', icon: <HeartPulse className="w-3.5 h-3.5" /> },
     { id: 'Business', label: 'Business & Finance', emoji: '💼', icon: <Building2 className="w-3.5 h-3.5" /> },
-    { id: 'Science', label: 'Science & Biotech', emoji: '🔬', icon: <Microscope className="w-3.5 h-3.5" /> },
+    { id: 'Science', label: 'Science & Math', emoji: '🔬', icon: <Microscope className="w-3.5 h-3.5" /> },
   ];
 
   const getDomainBadgeStyle = (category: string) => {
@@ -129,10 +125,10 @@ export const TemplateGallery: React.FC<Props> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-md animate-fade-in">
+    <div role="dialog" aria-modal="true" aria-labelledby="template-gallery-title" className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-md animate-fade-in">
       {/* Modal Container */}
       <div
-        className="w-full max-w-6xl max-h-[92vh] flex flex-col rounded-2xl bg-[#121215] border border-zinc-800 shadow-2xl overflow-hidden transition-all"
+        className="relative w-full max-w-6xl max-h-[92vh] flex flex-col rounded-2xl bg-[#121215] border border-zinc-800 shadow-2xl overflow-hidden transition-all"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Header Bar */}
@@ -143,13 +139,13 @@ export const TemplateGallery: React.FC<Props> = ({
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-base font-semibold text-white tracking-tight">Template Gallery</h2>
+                <h2 id="template-gallery-title" className="text-base font-semibold text-white tracking-tight">Template Gallery</h2>
                 <span className="text-[11px] font-mono text-zinc-400 bg-zinc-800/60 px-2 py-0.5 rounded-md border border-zinc-700/50">
                   {TEMPLATES_DATA.length} Presets
                 </span>
               </div>
               <p className="text-xs text-zinc-400 mt-0.5">
-                Explore real-world interactive blueprints across Tech, Health, Business, and Science.
+                Explore beginner concepts across AI, systems, money, health, and science.
               </p>
             </div>
           </div>
@@ -162,7 +158,7 @@ export const TemplateGallery: React.FC<Props> = ({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search templates, domains, tags..."
+                aria-label="Search templates" placeholder="Search templates, domains, tags..."
                 className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-[#1a1a20] border border-zinc-800 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-zinc-600 transition-colors"
               />
               {searchQuery && (
@@ -217,27 +213,9 @@ export const TemplateGallery: React.FC<Props> = ({
           </div>
 
           {/* Archetype Filter Sub-Pills */}
-          <div className="flex items-center gap-1.5 text-xs text-zinc-400">
-            <span className="text-[11px] text-zinc-500 mr-1 hidden sm:inline">Archetype:</span>
-            {[
-              { id: 'all', label: 'All Layouts' },
-              { id: 'flow', label: 'Visual Flow' },
-              { id: 'stepper-pipeline', label: 'System Architecture' },
-              { id: 'scenario-area', label: 'Crossover & Area' },
-              { id: 'dynamic-slider-schedule', label: 'Dynamic Schedule' },
-            ].map((arch) => (
-              <button
-                key={arch.id}
-                onClick={() => setActiveArchetype(arch.id)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] transition-colors cursor-pointer shrink-0 ${
-                  activeArchetype === arch.id
-                    ? 'bg-zinc-800 text-white font-medium border border-zinc-700'
-                    : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/40'
-                }`}
-              >
-                {arch.label}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center gap-1.5 text-xs text-zinc-400">
+            <span className="text-[11px] text-zinc-500">Curated for curious beginners · Ready to explore without an AI key</span>
+
           </div>
         </div>
 
@@ -256,7 +234,6 @@ export const TemplateGallery: React.FC<Props> = ({
                 onClick={() => {
                   setSearchQuery('');
                   setActiveCategory('All');
-                  setActiveArchetype('all');
                 }}
                 className="px-3 py-1.5 rounded-xl border border-zinc-700 bg-zinc-800 text-xs text-zinc-200 hover:text-white cursor-pointer"
               >
@@ -291,13 +268,7 @@ export const TemplateGallery: React.FC<Props> = ({
                             </span>
                           </div>
                           <span className="text-[10px] text-zinc-500 font-mono shrink-0 ml-1">
-                            {template.archetype === 'flow'
-                              ? `Flow · ${template.data.flowConfig?.layout || 'linear'}`
-                              : template.archetype === 'stepper-pipeline'
-                              ? 'System Pipeline'
-                              : template.archetype === 'scenario-area'
-                              ? 'Dual Area'
-                              : 'Dynamic Schedule'}
+                            {template.archetypeLabel}
                           </span>
                         </div>
 
@@ -390,6 +361,7 @@ export const TemplateGallery: React.FC<Props> = ({
                 </div>
                 <button
                   onClick={() => setPreviewTemplate(null)}
+                  aria-label="Close template preview"
                   className="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800"
                 >
                   <X className="w-5 h-5" />
@@ -409,17 +381,20 @@ export const TemplateGallery: React.FC<Props> = ({
                 <div className="p-3.5 rounded-xl bg-[#19191f] border border-zinc-800">
                   <div className="text-[11px] font-semibold text-zinc-300 mb-1 flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5 text-zinc-400" />
-                    Overview & Architectural Intent
+                    What you'll learn
                   </div>
                   <p className="text-xs text-zinc-400 leading-relaxed">
                     {previewTemplate.description}
                   </p>
                 </div>
 
+                {previewTemplate.data.exploration && <section aria-label="Live template preview" className="rounded-xl border border-emerald-500/20 p-3"><SafeExploration key={previewTemplate.id} exploration={previewTemplate.data.exploration} /></section>}
+                <ConceptReferences data={previewTemplate.data} />
+
                 {/* Key Metrics */}
                 <div>
                   <h4 className="text-xs font-semibold text-zinc-300 uppercase tracking-wider mb-2 font-mono">
-                    Target Metrics & Telemetry
+                    What you can explore
                   </h4>
                   <div className="grid grid-cols-3 gap-2.5">
                     {previewTemplate.keyMetrics.map((km, idx) => (
@@ -439,15 +414,15 @@ export const TemplateGallery: React.FC<Props> = ({
                 {/* Archetype Details */}
                 <div className="p-4 rounded-xl bg-[#101014] border border-zinc-800/80 space-y-2">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-zinc-400">Layout Archetype:</span>
+                    <span className="text-zinc-400">Experience:</span>
                     <span className="font-semibold text-white font-mono">
                       {previewTemplate.archetypeLabel}
                     </span>
                   </div>
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-zinc-400">Production Tier:</span>
+                    <span className="text-zinc-400">Reading level:</span>
                     <span className="font-semibold text-emerald-400 font-mono">
-                      {previewTemplate.complexity}
+                      {previewTemplate.level}
                     </span>
                   </div>
                   {previewTemplate.data.flowConfig?.nodes && (
@@ -479,7 +454,7 @@ export const TemplateGallery: React.FC<Props> = ({
                 {/* Ready-to-use Prompt */}
                 <div>
                   <h4 className="text-xs font-semibold text-zinc-300 uppercase tracking-wider mb-2 font-mono">
-                    Initial Generation Prompt
+                    Question to explore
                   </h4>
                   <div className="p-3.5 rounded-xl bg-[#0c0c0f] border border-zinc-800/90 text-xs text-zinc-300 font-mono leading-relaxed select-all">
                     "{previewTemplate.starterPrompt}"
@@ -492,6 +467,7 @@ export const TemplateGallery: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => setPreviewTemplate(null)}
+                  aria-label="Close template preview"
                   className="px-4 py-2 rounded-xl border border-zinc-800 bg-[#161619] hover:bg-zinc-800 text-zinc-300 text-xs font-medium cursor-pointer"
                 >
                   Back to Gallery
@@ -505,7 +481,7 @@ export const TemplateGallery: React.FC<Props> = ({
                   className="flex-1 flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-white hover:bg-zinc-200 text-black font-semibold text-xs transition-all shadow-md cursor-pointer"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span>Start Project with this Template</span>
+                  <span>Explore this concept</span>
                 </button>
               </div>
             </div>

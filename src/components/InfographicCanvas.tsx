@@ -1,3 +1,5 @@
+import { SupportingViews } from './SupportingViews';
+import { ConceptReferences } from './ConceptReferences';
 import React, { useState, useEffect } from 'react';
 import { MinimalInfographicData } from '../types/infographic';
 import { OptionalMechanism } from './OptionalMechanism';
@@ -19,6 +21,7 @@ import {
 
 interface Props {
   data: MinimalInfographicData;
+  isPreview?: boolean;
   saveStatus?: 'saving' | 'saved' | 'error';
   onUndo?: () => void;
   domainInfo?: { emoji: string; category: string };
@@ -32,6 +35,7 @@ interface Props {
 
 export const InfographicCanvas: React.FC<Props> = ({
   data,
+  isPreview = false,
   saveStatus = 'saving',
   onUndo,
   domainInfo,
@@ -86,7 +90,7 @@ export const InfographicCanvas: React.FC<Props> = ({
       className="w-full min-w-0 max-w-full rounded-2xl sm:rounded-3xl bg-[#111113] border border-zinc-800/90 p-4 sm:p-6 lg:p-8 shadow-2xl flex flex-col gap-4 sm:gap-5 text-white font-sans relative"
     >
       {/* Title, Subtitle & In-Card Contextual Action Toolbar */}
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 sm:gap-4 min-w-0">
+      <div className="flex flex-col gap-3 min-w-0">
         <div className="flex flex-col gap-1 flex-1 min-w-0">
           {domainInfo && (
             <div className="text-xs text-zinc-400 font-medium">
@@ -154,13 +158,13 @@ export const InfographicCanvas: React.FC<Props> = ({
           </button>
 
           {/* Saved locally status */}
-          <div
+          {!isPreview && <div
             className="hidden md:flex items-center gap-1.5 text-[11px] text-zinc-400 bg-zinc-900/80 border border-zinc-800/80 px-2.5 py-1.5 rounded-xl shadow-xs"
             title="Your work is automatically saved in browser local storage and preserved on page refresh"
           >
             <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0" />
             <span>{saveStatus === 'saved' ? 'Saved on this device' : saveStatus === 'error' ? 'Could not save' : 'Saving…'}</span>
-          </div>
+          </div>}
 
           {onUndo && <button type="button" onClick={onUndo} className="px-3 py-1.5 text-xs rounded-xl border border-zinc-700 hover:bg-zinc-800">Undo</button>}
           {/* Reset button */}
@@ -218,10 +222,16 @@ export const InfographicCanvas: React.FC<Props> = ({
 
       <div className="flex flex-col gap-3">
         <p className="text-xs text-amber-200/80">
-          {data.generationInfo?.origin === 'ai' ? 'AI-generated lesson' : 'Example lesson'} · Illustrative inputs; review AI-written claims.
+          {data.references?.length ? 'Curated example · Simplified model; see assumptions and sources.' : <>{data.generationInfo?.origin === 'ai' ? 'AI-generated lesson' : 'Example lesson'} · Illustrative inputs; review AI-written claims.</>}
         </p>
-        <ConceptBasics basics={data.basics} onGenerate={onExplainBasics} />
+
+        <SupportingViews data={data} position="before" />
+
         <ExplorationPanel data={data} onGenerate={onAddExploration} />
+        <ConceptBasics basics={data.basics} onGenerate={onExplainBasics} />
+        <SupportingViews data={data} position="after" />
+        {data.teachingPlan && <details className="rounded-xl border border-zinc-800 p-4 text-sm text-zinc-300"><summary className="cursor-pointer text-emerald-200">Can you use what you learned?</summary><p className="mt-3">{data.teachingPlan.transferQuestion}</p><p className="mt-2 text-xs text-zinc-400">Look for this evidence: {data.teachingPlan.evidence}</p></details>}
+        <ConceptReferences data={data} />
         {data.explanation && (
           <details aria-label="Explanation overview" className="rounded-xl border border-zinc-800 p-3 space-y-3">
             <summary className="cursor-pointer text-sm text-amber-200/80">Why this happens · key insight</summary>

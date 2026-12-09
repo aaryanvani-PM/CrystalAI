@@ -59,7 +59,8 @@ test('a numerical law cannot be invented just to make an unquantified mechanism 
   const model = parseExploration(proportional);
   assert.throws(() => validateGeneratedVisual(model, 'How does photosynthesis make food?'));
   assert.doesNotThrow(() => validateGeneratedVisual(model, 'Explain a proportional relationship'));
-  assert.doesNotThrow(() => validateGeneratedVisual(parseExploration(wrap(scene)), 'How does photosynthesis make food?'));
+  assert.throws(() => validateGeneratedVisual(parseExploration(wrap(scene)), 'How does photosynthesis make food?'));
+  assert.doesNotThrow(() => validateGeneratedVisual(parseExploration(wrap(scene)), 'Explain a schematic request-routing graph'));
   assert.throws(() => validateGeneratedVisual(parseExploration(wrap({ ...ratio, wholeLabel: 'Total impact' })), 'How does a score work?'));
   assert.doesNotThrow(() => validateGeneratedVisual(parseExploration(wrap(ratio)), 'How does capacity work?'));
 });
