@@ -8,6 +8,7 @@ const n = z.number().finite().min(-1e6).max(1e6);
 const short = z.string().trim().min(1).max(48);
 export const simulationSchema = z.strictObject({
   kind: z.literal('simulation'), width: z.number().min(200).max(1200), height: z.number().min(160).max(1000),
+  playback: z.boolean().optional(), disclaimer: z.string().trim().min(1).max(240).optional(),
   inputs: z.array(z.strictObject({ id, label: short, min: n, max: n, step: n.positive(), value: n, unit: z.string().max(20) })).min(1).max(3),
   values: z.array(z.strictObject({ id, op: z.enum(SIMULATION_OPERATIONS), args: z.array(z.union([n, id])).min(1).max(3) })).max(48),
   constraints: z.array(z.strictObject({ kind: z.enum(['distance', 'sum', 'equal']), args: z.array(z.union([n, id])).min(2).max(4), expected: n, tolerance: z.number().min(0.000001).max(1) })).max(8).optional(),

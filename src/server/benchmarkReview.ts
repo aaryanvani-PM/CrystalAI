@@ -16,7 +16,7 @@ export function readBenchmarkRuns(directory:string) {
         const row=JSON.parse(fs.readFileSync(file,'utf8'));
         if(typeof row.id!=='string'||typeof row.model!=='string'||!['generated','failed'].includes(row.status))continue;
         const lesson=row.lesson?parseInfographic(row.lesson):undefined;
-        records.push({run:run.name,pipeline:manifest.pipeline||'baseline',id:row.id,model:row.model,prompt:row.prompt,status:row.status,elapsedMs:row.elapsedMs,metrics:row.metrics,error:row.error,lesson});
+        records.push({run:run.name,startedAt:manifest.startedAt,pipeline:manifest.pipeline||'baseline',id:row.id,model:row.model,prompt:row.prompt,status:row.status,elapsedMs:row.elapsedMs,metrics:row.metrics,error:row.error,lesson});
       }catch{/* Partial files and invalid model output cannot become preview lessons. */}
     }
   }

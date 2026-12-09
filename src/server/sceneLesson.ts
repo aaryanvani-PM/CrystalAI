@@ -10,6 +10,7 @@ import { withVisualizationPlan } from '../utils/visualizationPlan';
 import { completeObjectPrefix } from './streaming';
 import { restoreOptionalFields, type Generate } from './aiProvider';
 import { InvalidGenerationError } from '../utils/generationErrors';
+import { composedSceneSchema, compileComposedScene, drawingChangeSchema, COMPOSITION_INSTRUCTIONS } from './composedScene';
 const id = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_-]{0,31}$/);
 const short = z.string().trim().min(1).max(40), sentence = z.string().trim().min(1).max(160).describe('One complete sentence, 8 to 16 words; aim below110 characters, finish the thought.');
 const port = z.enum(OBJECT_PORTS), color = z.string().regex(/^#[0-9a-fA-F]{6}$/);
@@ -19,6 +20,7 @@ const rawSchema = z.strictObject({
   title: short, takeaway: sentence.max(90).describe('One complete sentence of 8 to 12 words, below75 characters. Do not approach the limit.'), definition: sentence, why: sentence,
   assumption: sentence, example: short.describe('A short noun phrase of 3 to 6 words, not a sentence fragment cut at the limit.'), prediction: sentence, reflection: sentence, transfer: sentence,
   continuous: z.boolean(),
+  drawing: composedSceneSchema.optional().describe('Preferred for whole subjects, cutaways, anatomy and spatial mechanisms. Shared 800x420 drawing; optional cause/effect experiment.'),
   objects: z.array(z.strictObject({
     id, asset: z.enum([...VISUAL_OBJECTS, 'custom']), label: short, role: sentence,
     slot: z.enum(['hero','left','center','right','top-left','top','top-right','bottom-left','bottom','bottom-right']),
@@ -26,10 +28,10 @@ const rawSchema = z.strictObject({
     attach: z.strictObject({ to: id, port, mode: z.enum(['inside','outside']) }).optional(),
     paths: z.array(z.strictObject({ d:z.string().min(1).max(1500), fill:z.union([color,z.literal('none')]), stroke:color.optional() })).min(1).max(8).optional(),
     motion: z.enum(['none','spin','reciprocate']),
-  })).min(1).max(8),
+  })).max(8),
   connections: z.array(z.strictObject({ id, from:id, to:id, fromPort:port, toPort:port, kind:z.enum(['shaft','flow','signal']), label:short })).max(10),
   arrows: z.array(z.strictObject({ id, subject:id, orientation:id.optional(), port, direction:z.enum(['forward','backward','up','down']), label:short, color })).max(4),
-  steps: z.array(z.strictObject({ label:short.max(32), caption:sentence, focus:z.array(id).min(1).max(8), connections:z.array(id).max(10) })).min(2).max(5),
+  steps: z.array(z.strictObject({ label:short.max(32), caption:sentence, focus:z.array(id).min(1).max(8), connections:z.array(id).max(10), changes:z.array(drawingChangeSchema).max(24).optional() })).min(2).max(5),
   native: nativeSchema.optional().describe('Use an existing exact calculator, poker decision, queue or working software interface when appropriate. Do not replace an available real experiment with a picture.'),
   calculator: z.strictObject({ kind:z.enum(['compound-interest','loan','ratio','discounted-cash-flows']), amount:z.number().min(1).max(1e6), rate:z.number().min(0).max(20), years:z.number().int().min(1).max(30), currency:z.enum(['USD','INR','EUR','GBP']), cashFlows:z.array(z.strictObject({period:z.number().int().min(1).max(30),amount:z.number().min(0).max(1e6)})).min(1).max(12).optional() }).optional(),
 });
@@ -37,32 +39,40 @@ export type SceneLesson = z.infer<typeof rawSchema>;
 export const SCENE_LESSON_SCHEMA = rawSchema.superRefine((s,ctx)=>{
   const ids = new Set(s.objects.map(o=>o.id)), links = new Set(s.connections.map(c=>c.id)), arrowIds = new Set(s.arrows.map(a=>a.id));
   const fail=(message:string)=>ctx.addIssue({code:'custom',message});
+  if(s.drawing){
+    if(s.native||s.calculator||s.objects.length||s.connections.length||s.arrows.length) fail('Choose drawing, a native tool, or an object network; do not mix renderers.');
+    const markIds=new Set(s.drawing.marks.map(m=>m.id));
+    if(s.steps.some(step=>[...step.focus,...step.connections].some(id=>!markIds.has(id)))) fail('Drawing steps must refer to existing layers.');
+  }else if(!s.objects.length&&!s.native&&!s.calculator) fail('A scene needs a drawing or objects.');
+  if(!s.drawing&&s.steps.some(step=>step.changes?.length)) fail('Authored geometry changes belong to drawing scenes.');
   if(ids.size!==s.objects.length || links.size!==s.connections.length || s.arrows.some(a=>ids.has(a.id)||links.has(a.id))) fail('Use unique object, connection and arrow IDs.');
-  if(s.objects.some(o=>o.asset==='custom'?!o.paths?.length:Boolean(o.paths?.length))) fail('Only custom objects contain bounded local paths.');
-  if(s.connections.some(c=>!ids.has(c.from)||!ids.has(c.to)||c.from===c.to)||s.steps.some(step=>step.focus.some(id=>!ids.has(id)&&!links.has(id)&&!arrowIds.has(id))||step.connections.some(id=>!links.has(id)&&!arrowIds.has(id)))) fail('Connections and focus must refer to existing objects.');
+  if(!s.native&&!s.calculator&&s.objects.some(o=>o.asset==='custom'?!o.paths?.length:Boolean(o.paths?.length))) fail('Only custom objects contain bounded local paths.');
+  if(!s.drawing&&!s.native&&!s.calculator&&(s.connections.some(c=>!ids.has(c.from)||!ids.has(c.to)||c.from===c.to)||s.steps.some(step=>step.focus.some(id=>!ids.has(id)&&!links.has(id)&&!arrowIds.has(id))||step.connections.some(id=>!links.has(id)&&!arrowIds.has(id))))) fail('Connections and focus must refer to existing objects.');
   if(s.arrows.some(a=>!ids.has(a.subject)||a.orientation&&!ids.has(a.orientation))) fail('Arrows must have existing subjects and orientation references.');
   for(const object of s.objects){
     const seen=new Set([object.id]); let current=object;
     while(current.attach){ if(seen.has(current.attach.to)||!ids.has(current.attach.to)) {fail('Attachments must form an acyclic tree of existing objects.');break;} seen.add(current.attach.to); current=s.objects.find(o=>o.id===current.attach!.to)!; }
     if(object.motion==='spin'&&!['rotor','gear'].includes(object.asset)||object.motion==='reciprocate'&&object.asset!=='slider-crank') fail('Use the trusted motion supported by each part.');
-    if(object.asset==='custom') vectorMarkSchema.parse({id:object.id,type:'glyph',x:0,y:0,width:100,height:100,paths:object.paths});
+    if(object.asset==='custom'&&!s.native&&!s.calculator) vectorMarkSchema.parse({id:object.id,type:'glyph',x:0,y:0,width:100,height:100,paths:object.paths});
   }
   if(s.native&&s.calculator) fail('Choose one native tool or calculator.');
-  if(s.continuous&&!s.native&&!s.calculator&&!s.objects.some(o=>o.motion!=='none')&&!s.connections.some(c=>c.kind==='flow')) fail('Continuous scenes need a moving part or material flow.');
+  if(s.continuous&&!s.drawing&&!s.native&&!s.calculator&&!s.objects.some(o=>o.motion!=='none')&&!s.connections.some(c=>c.kind==='flow')) fail('Continuous scenes need a moving part or material flow.');
   for(const text of [s.takeaway,s.definition,s.why]) if (/\b(a|an|the|and|or|but|while|through|to|of|with|because|that|which|its|their)$/i.test(text)) fail('Finish each claim; do not cut text at its length limit.');
   if(s.calculator?.kind==='discounted-cash-flows'&&!s.calculator.cashFlows?.length) fail('Discounted values require explicit cash flows.');
 });
 const jsonSchema = z.toJSONSchema(rawSchema,{target:'draft-7'});
-const order=['title','takeaway','continuous','native','calculator','objects','connections','arrows','steps','definition','why','assumption','example','prediction','reflection','transfer'];
+const order=['title','takeaway','continuous','native','calculator','drawing','objects','connections','arrows','steps','definition','why','assumption','example','prediction','reflection','transfer'];
 export const SCENE_LESSON_RESPONSE_SCHEMA = {...jsonSchema,properties:Object.fromEntries(order.map(key=>[key,jsonSchema.properties![key]]))};
-export const SCENE_LESSON_INSTRUCTIONS = `Create one accurate beginner visual lesson. Return compact semantic scene JSON. The app handles coordinates, attached labels, connection endpoints, motion and controls. Do not generate prose boxes, code, fake statistics or arbitrary formulas.
+export const SCENE_LESSON_INSTRUCTIONS = `Create one accurate beginner visual lesson. Return compact scene JSON. Choose a whole-subject drawing, a native working tool, or a network of genuinely separate actors. Do not generate prose boxes, code or fake statistics.
+${COMPOSITION_INSTRUCTIONS}
+The following object-network rules apply only when drawing is omitted:
 Preserve the full mechanism and explain WHY, not merely a route. Describe real causal relationships with concrete objects. Objects use trusted illustrated assets; for unlisted subjects use custom paths in a local 0..100 frame (max8 paths), with no text/HTML/URLs. Use fill:none and a colored stroke for open tubing, wires and outlines; use closed paths for filled silhouettes. Use distinct colors and silhouettes, avoid unnecessary objects. Never approximate a supported asset with custom paths.
 Use 3..6 root objects in distinct slots for a network; hero is one large overall subject. Attached children do not occupy root slots. Attach inside at the actual part port; outside places the child beyond that side. Named ports: boat engine/stern/bow (faces right unless flipped); leaf stem/tip; cell nucleus; slider-crank drive/slider. Other ports center/top/right/bottom/left. Connect real physical joints, not bounding-box corners. A shaft between an inside child and outside child follows the shared parent's docking port automatically. Avoid overlapping unrelated root objects. Use short attached labels.
 Connections are directed; query and return are separate connections. For lookups, actors that issue queries must remain the sources of those queries. For material/energy systems show the input, transformation and result. Shaft connections stay visible and do not imply one-way material flow.
 Arrows are attached to a subject. forward/backward follow the referenced object's orientation (or subject if omitted); up/down are vertical. Choose a port with room. For a moving vehicle, water/air reaction and thrust must point in opposite directions relative to that vehicle. Do not confuse bow and stern. Do not duplicate the engine symbol already inside a boat unless replacing it with a useful mechanism close-up.
 Motion uses spin on rotor/gear and reciprocate on slider-crank. They share a phase input; no invented combustion stages or quantitative physics. Flow connections can show moving particles as a route illustration. Mark continuous only when this motion helps explain. Steps name causal observations; simultaneous connected motions must not be invented as successive phases. For discrete scenes, each step highlights its actual objects and directed connections.
-Use native for the supported poker-decision, queue, dice, software interface, compound-interest, loan, inflation, budget, decay, proportional, ratio or representation experiments; these preserve working controls and exact arithmetic. These lessons need only one placeholder object; their native interface replaces the scene. Never invent a law for these subjects or substitute a weaker picture when the real tool fits. Choose either native or calculator.
-Use a calculator only when its exact supported law fits: compound-interest (annual compounding), loan (fixed monthly amortization), ratio (amount/rate where rate is the whole, positive and >=amount), or discounted-cash-flows (explicit annual fixed cashFlows discounted by market rate). Values are illustrative, not forecasts; never turn biology or insurance into invented quantitative laws. For calculator lessons include one simple illustrative object (ignored by the chart renderer); the real calculator replaces the scene. Cash flows include coupon and principal payment where applicable; changing discount rate does not change existing cash flows.
+Use native for the supported poker-decision, queue, dice, software interface, compound-interest, loan, inflation, budget, decay, proportional, ratio or representation experiments; these preserve working controls and exact arithmetic. Their native interface replaces the scene: omit drawing and leave objects, connections and arrows empty; steps can focus on the native input IDs. Never invent a law for these subjects or substitute a weaker picture when the real tool fits. Choose either native or calculator.
+Use a calculator only when its exact supported law fits: compound-interest (annual compounding), loan (fixed monthly amortization), ratio (amount/rate where rate is the whole, positive and >=amount), or discounted-cash-flows (explicit annual fixed cashFlows discounted by market rate). Values are illustrative, not forecasts; never turn biology or insurance into invented quantitative laws. For calculator lessons omit drawing and leave objects/connections/arrows empty; steps can focus on calculator input names. Cash flows include coupon and principal payment where applicable; changing discount rate does not change existing cash flows.
 Use 2..4 short causal steps. why must identify the force, information, constraint or arithmetic causing the result. prediction asks a visible question without giving its answer; reflection asks for evidence. Choose numeric defaults that make a calculated relationship visibly clear rather than nearly indistinguishable. No clinical or investment advice. No citations invented by the model.`;
 const SLOT: Record<SceneLesson['objects'][number]['slot'],[number,number]> = {hero:[400,210],left:[150,220],center:[400,220],right:[650,220],'top-left':[150,105],top:[400,105],'top-right':[650,105],'bottom-left':[150,340],bottom:[400,340],'bottom-right':[650,340]};
 function objectSize(o:SceneLesson['objects'][number]){ const size={small:64,medium:110,large:154}[o.size];return o.slot==='hero'&&!o.attach?{width:380,height:o.asset==='boat'?190:250}:{width:size,height:size}; }
@@ -139,9 +149,10 @@ function calculator(s:SceneLesson):InteractiveExploration['model']{
   return{kind:'simulation',width:800,height:420,inputs:[{id:'rate',label:'Annual discount rate',min:0,max:20,step:0.25,value:c.rate,unit:'%'}],values,marks:[{id:'bar',type:'rect',x:285,y:85,width:230,height:230,fill:'#34d399'},{id:'baseline',type:'line',x:150,y:315,x2:650,y2:315,stroke:'#94a3b8'},{id:'name',type:'text',x:400,y:365,text:'Present value of fixed cash flows',anchor:'middle',fontSize:21}],bindings:[{markId:'bar',property:'height',value:'height'},{markId:'bar',property:'y',value:'top'}],timeline:{inputId:'rate',duration:12,loop:false},stages:[{label:'Lower discount rate',start:0,end:10,caption:'The same future payments have a higher present value at a lower discount rate.'},{label:'Higher discount rate',start:10,end:20,caption:'Discounting the same payments more strongly lowers their present value.'}],readouts:[{label:'Present value',value:String(sum),unit:c.currency}],plot:{inputId:'rate',value:String(sum),label:'Present value',unit:c.currency},challenge:{prompt:s.prediction,inputId:'rate',target:c.rate===10?15:10,reflection:s.reflection,transfer:s.transfer}};
 }
 export function compileSceneLesson(input:unknown,prompt:string):MinimalInfographicData{
-  const s=SCENE_LESSON_SCHEMA.parse(input), marks=s.calculator||s.native?[]:picture(s);
+  const s=SCENE_LESSON_SCHEMA.parse(input), marks=s.calculator||s.native||s.drawing?[]:picture(s);
   let model:InteractiveExploration['model'];
-  if(s.native)model=s.native as InteractiveExploration['model'];
+  if(s.drawing)model=compileComposedScene(s.drawing,s.steps,s);
+  else if(s.native)model=s.native as InteractiveExploration['model'];
   else if(s.calculator)model=calculator(s);
   else if(s.continuous){
     const bindings:any[]=s.objects.filter(o=>o.motion!=='none').map(o=>({markId:o.id,property:'phase',value:'phase'}));

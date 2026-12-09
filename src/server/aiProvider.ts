@@ -40,7 +40,9 @@ export function strictOutputSchema(schema: JsonSchema): JsonSchema {
         return [name, required.has(name) ? converted : { anyOf: [converted, { type: 'null' }] }];
       }));
     } else if (key === 'items') result.items = Array.isArray(value) ? { anyOf: value.map(strictOutputSchema) } : strictOutputSchema(value);
-    else if (key === 'anyOf' || key === 'oneOf') result[key] = value.map(strictOutputSchema);
+    // Structured Outputs accepts anyOf, not JSON Schema's oneOf. Runtime Zod
+    // still enforces each discriminated shape and any stricter refinements.
+    else if (key === 'anyOf' || key === 'oneOf') result.anyOf = value.map(strictOutputSchema);
     else if (['minItems', 'maxItems', 'minLength', 'maxLength', 'minimum', 'maximum'].includes(key)) result[key] = Number(value);
     else result[key] = value;
   }

@@ -6,6 +6,8 @@ export const BINDABLE_PROPERTIES = ['x', 'y', 'x2', 'y2', 'cx', 'cy', 'width', '
 /** A bounded numeric dependency graph. References are identifiers, never source code. */
 export interface SimulationModel {
   kind: 'simulation'; width: number; height: number;
+  playback?: boolean;
+  disclaimer?: string;
   inputs: Array<{ id: string; label: string; min: number; max: number; step: number; value: number; unit: string }>;
   values: Array<{ id: string; op: SimulationOperation; args: Array<number | string> }>;
   constraints?: Array<{ kind: 'distance' | 'sum' | 'equal'; args: Array<number | string>; expected: number; tolerance: number }>;

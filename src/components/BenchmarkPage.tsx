@@ -2,15 +2,16 @@ import React,{useEffect,useState} from 'react';
 import type { MinimalInfographicData } from '../types/infographic';
 import { BENCHMARK_PROMPTS } from '../data/benchmarkPrompts';
 import { InfographicCanvas } from './InfographicCanvas';
-interface Row{run:string;pipeline:string;id:string;model:string;prompt:string;status:string;elapsedMs:number;metrics?:NonNullable<MinimalInfographicData['generationInfo']>['performance'];error?:string;lesson?:MinimalInfographicData}
+interface Row{run:string;startedAt?:string;pipeline:string;id:string;model:string;prompt:string;status:string;elapsedMs:number;metrics?:NonNullable<MinimalInfographicData['generationInfo']>['performance'];error?:string;lesson?:MinimalInfographicData}
 interface Props{onBack:()=>void;onOpenInWorkspace:(data:MinimalInfographicData,prompt:string)=>void}
 export function BenchmarkPage({onBack,onOpenInWorkspace}:Props){
- const [rows,setRows]=useState<Row[]>([]),[error,setError]=useState(''),[caseId,setCaseId]=useState('boat'),[chosen,setChosen]=useState(''),[blinded,setBlinded]=useState(true),[reviews,setReviews]=useState<Record<string,string>>({});
+ const [rows,setRows]=useState<Row[]>([]),[error,setError]=useState(''),[caseId,setCaseId]=useState<string>(()=>{const id=new URLSearchParams(window.location.search).get('case');return BENCHMARK_PROMPTS.find(p=>p.id===id)?.id||'boat';}),[chosen,setChosen]=useState(''),[blinded,setBlinded]=useState(true),[reviews,setReviews]=useState<Record<string,string>>({});
  const load=()=>fetch('/api/benchmark/results').then(r=>{if(!r.ok)throw Error('Local benchmark review is not enabled.');return r.json();}).then(r=>{setRows(r.runs);setError('');}).catch(e=>setError(e.message));
  useEffect(()=>{load();},[]);
  const candidates=rows.filter(r=>r.id===caseId).sort((a,b)=>`${a.pipeline}:${a.model}`.localeCompare(`${b.pipeline}:${b.model}`));
  const key=(row:Row)=>`${row.run}/${row.id}/${row.model}`;
- const active=candidates.find(r=>key(r)===chosen)||candidates[0];
+ const latest=candidates.filter(r=>r.lesson).sort((a,b)=>(b.startedAt||'').localeCompare(a.startedAt||''))[0];
+ const active=candidates.find(r=>key(r)===chosen)||latest||candidates[0];
  const spec=BENCHMARK_PROMPTS.find(p=>p.id===caseId)!;
  const download=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify({reviewedAt:new Date().toISOString(),reviews},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='crystal-benchmark-reviews.json';a.click();URL.revokeObjectURL(url);};
  return <main className="w-full min-h-screen bg-[#0c0c0e] p-4 space-y-5 text-zinc-100"><div className="flex flex-wrap gap-3 items-center"><button onClick={onBack} className="rounded-xl border border-zinc-700 px-4 py-2">Back to Crystal</button><h1 className="text-2xl font-bold">Visual lesson comparison</h1><button onClick={load} className="rounded-xl border border-zinc-700 px-4 py-2">Refresh results</button><label className="text-sm"><input type="checkbox" checked={blinded} onChange={e=>setBlinded(e.target.checked)}/> Hide model names</label><button onClick={download} className="rounded-xl border border-zinc-700 px-4 py-2">Export review notes</button></div>

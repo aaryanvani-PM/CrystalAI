@@ -15,7 +15,7 @@ fs.mkdirSync(output,{recursive:true});
 const cases = BENCHMARK_PROMPTS.filter(p => !args.cases || args.cases.split(',').includes(p.id));
 let charged = 0, reserved = 0, stopped: string | undefined;
 const results: any[] = [];
-const sourceFiles=['server.ts','src/server/aiProvider.ts','src/server/conceptDesign.ts','src/server/explorationSchema.ts','src/server/sceneLesson.ts','src/utils/exploration.ts'];
+const sourceFiles=['server.ts','src/server/aiProvider.ts','src/server/conceptDesign.ts','src/server/explorationSchema.ts','src/server/sceneLesson.ts','src/server/composedScene.ts','src/utils/exploration.ts'];
 const sourceHashes=Object.fromEntries(sourceFiles.map(file=>[file,createHash('sha256').update(fs.readFileSync(file)).digest('hex')]));
 // Freeze metadata before running. Change prompts or code only in a different run directory.
 fs.writeFileSync(path.join(output,'manifest.json'),JSON.stringify({ startedAt: new Date().toISOString(), models, reasoningEffort: 'low', outputTokenCap: 12288, sourceHashes, concurrency, maxEstimatedUsd: maxUsd, pipeline: args.pipeline || 'baseline', cases, prices: TOKEN_PRICES, note: 'One attempt per model/question; interleaved with bounded concurrency. Timing includes planning and any repair. Not a statistical or blinded learning benchmark.' },null,2));
