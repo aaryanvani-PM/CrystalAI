@@ -15,7 +15,7 @@ export interface VisualizationPlan {
  * No expressions, component names, event handlers or executable code cross this boundary.
  */
 const toolkit: Record<Kind, Omit<VisualizationPlan, 'version' | 'objective' | 'representation'>> = {
-  illustration: { relationship: 'Controls change the geometry of a concept-specific illustration.', controls: ['Condition selection', 'Reset'], observations: ['Spatial relationships', 'Visible changes'], evaluation: 'schematic' },
+  illustration: { relationship: 'Compare illustrated conditions, predict a change and inspect the visible evidence.', controls: ['Condition selection', 'Compare conditions', 'Prediction and reflection', 'Play or pause steps', 'Reset'], observations: ['Spatial relationships', 'Visible changes', 'Before and after'], evaluation: 'schematic' },
   interface: { relationship: 'Interact with actual text, documents, requests or cached content.', controls: ['Inputs', 'Actions', 'Reset'], observations: ['Working interface', 'Local results'], evaluation: 'schematic' },
   loan: { relationship: 'Interest rate and duration change payments and remaining principal.', controls: ['Principal', 'Rate', 'Years', 'Inspect month'], observations: ['Payment', 'Balance', 'Interest'], evaluation: 'calculated' },
   inflation: { relationship: 'A fixed budget buys less of a basket whose price compounds.', controls: ['Budget', 'Rate', 'Years'], observations: ['Basket cost', 'Purchasing power'], evaluation: 'calculated' },
@@ -33,7 +33,8 @@ const toolkit: Record<Kind, Omit<VisualizationPlan, 'version' | 'objective' | 'r
   scenarios: { relationship: 'Compare saved illustrative conditions.', controls: ['Scenario selection'], observations: ['Saved explanation'], evaluation: 'schematic' },
 };
 export function planVisualization(exploration: InteractiveExploration): VisualizationPlan {
-  return { version: 1, objective: exploration.question, representation: exploration.model.kind, ...toolkit[exploration.model.kind] };
+  const plan = { version: 1 as const, objective: exploration.question, representation: exploration.model.kind, ...toolkit[exploration.model.kind] };
+  return exploration.model.kind === 'illustration' && exploration.model.parts?.length ? { ...plan, controls: [...plan.controls, 'Part inspection'] } : plan;
 }
 export function withVisualizationPlan(exploration: InteractiveExploration): InteractiveExploration {
   // Derive capabilities from trusted toolkit metadata, never from model-written code.

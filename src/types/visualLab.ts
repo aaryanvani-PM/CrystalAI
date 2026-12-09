@@ -8,6 +8,8 @@ export interface VectorMark {
 export interface IllustrationModel {
   kind: 'illustration'; width: number; height: number; controlLabel: string;
   states: Array<{ id: string; label: string; caption: string; marks: VectorMark[] }>;
+  parts?: Array<{ id: string; label: string; explanation: string; markIds: string[] }>;
+  practice?: { prompt: string; targetStateId: string; reflection: string; transfer: string };
 }
 export interface InterfaceModel {
   endpoint?: string; inputLabel?: string; parameter?: string;

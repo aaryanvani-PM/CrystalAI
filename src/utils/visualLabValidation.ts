@@ -1,7 +1,7 @@
 import { z } from 'zod';
 const number = z.number().finite().min(-10000).max(10000);
 const positive = z.number().finite().min(0).max(10000);
-const color = z.string().regex(/^(#[0-9a-fA-F]{3,8}|none)$/);
+const color = z.string().regex(/^(?:#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|none)$/);
 const mark = z.strictObject({
   id: z.string().min(1).max(48), type: z.enum(['rect', 'circle', 'ellipse', 'line', 'path', 'text']),
   x: number.optional(), y: number.optional(), width: positive.optional(), height: positive.optional(), rx: positive.optional(),
@@ -17,10 +17,15 @@ const mark = z.strictObject({
 export const illustrationSchema = z.strictObject({
   kind: z.literal('illustration'), width: z.number().min(200).max(1200), height: z.number().min(160).max(1000), controlLabel: z.string().min(1).max(48),
   states: z.array(z.strictObject({ id: z.string().min(1).max(48), label: z.string().min(1).max(32), caption: z.string().min(1).max(180), marks: z.array(mark).min(3).max(100) })).min(2).max(6),
+  parts: z.array(z.strictObject({ id: z.string().min(1).max(48), label: z.string().min(1).max(40), explanation: z.string().min(1).max(240), markIds: z.array(z.string().min(1).max(48)).min(1).max(24) })).min(2).max(8).optional(),
+  practice: z.strictObject({ prompt: z.string().min(1).max(180), targetStateId: z.string().min(1).max(48), reflection: z.string().min(1).max(180), transfer: z.string().min(1).max(180) }).optional(),
 }).superRefine((m, ctx) => {
   if (new Set(m.states.map(s => s.id)).size !== m.states.length || m.states.some(s => new Set(s.marks.map(mark => mark.id)).size !== s.marks.length)) ctx.addIssue({ code: 'custom', message: 'State and mark IDs must be unique.' });
   const geometry = m.states.map(s => JSON.stringify(s.marks.filter(mark => mark.type !== 'text')));
   if (new Set(geometry).size < 2) ctx.addIssue({ code: 'custom', message: 'Controls must change visible geometry, not just captions.' });
+  const ids = new Set(m.states.flatMap(s => s.marks.map(mark => mark.id)));
+  if (m.parts && (new Set(m.parts.map(p => p.id)).size !== m.parts.length || m.parts.some(p => new Set(p.markIds).size !== p.markIds.length || p.markIds.some(id => !ids.has(id))))) ctx.addIssue({ code: 'custom', message: 'Inspectable parts need unique IDs and existing mark references.' });
+  if (m.practice && (!m.states.some(s => s.id === m.practice!.targetStateId) || m.practice.targetStateId === m.states[0].id)) ctx.addIssue({ code: 'custom', message: 'The practice target must reference a different existing condition.' });
 });
 const money = z.number().finite().min(0).max(1e7), rate = z.number().finite().min(0).max(30), currency = z.enum(['USD', 'INR', 'EUR', 'GBP']);
 export const interfaceSchema = z.strictObject({ kind: z.literal('interface'), lab: z.enum(['tokens', 'retrieval', 'api', 'cache']), endpoint: z.string().regex(/^\/[a-zA-Z0-9/_-]{0,64}$/).optional(), inputLabel: z.string().min(1).max(32).optional(), parameter: z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,31}$/).optional(), examples: z.array(z.strictObject({ title: z.string().min(1).max(48), input: z.string().min(1).max(400), output: z.string().min(1).max(1600) })).min(2).max(6) });

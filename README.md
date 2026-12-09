@@ -62,6 +62,10 @@ Generated model defaults persist in saved lessons, JSON, and share snapshots. Co
 - Beginner introductions define the core term before discussing its mechanism. Definitions and example frames have enforced length limits. Bill/policy prompts instruct the model to distinguish the general concept from a specific proposal and acknowledge missing bill text; this is a generation constraint, not legal source verification.
 - Chart-derived callouts report observed values and changes. They do not infer an optimum, capacity ceiling, or a cause from a numerical pattern.
 
+## Learning through illustrations
+
+Illustrations share Explore, Compare conditions, and Predict & test modes. Compare authored conditions in one frame, inspect referenced components, step or replay stages, and keep a prediction while checking visible evidence. Reflection is not automatically graded. Existing saved illustrations remain compatible; newly generated ones include optional validated part/practice metadata. Local interaction makes no AI request. See [the quality assessment and evaluation criteria](docs/learning-quality.md) for verified behavior, current limits and the proposed learner benchmark.
+
 ## Run locally
 
 Use Node.js 24 and npm. Dependencies use the committed npm lockfile; the unused direct esbuild dependency that conflicted with Vite was removed.
