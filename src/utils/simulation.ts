@@ -1,3 +1,4 @@
+import { viewportViolations } from './visualGeometry';
 import type { SimulationModel, SimulationOperation } from '../types/simulation';
 import type { VectorMark } from '../types/visualLab';
 
@@ -59,10 +60,12 @@ export function simulationFrame(model: SimulationModel, inputs: Record<string, n
     if (value === undefined || !mark || !validBoundValue(binding.property, value)) throw new Error('This setting cannot be drawn safely.');
     mark[binding.property] = value;
   }
+  const overflow = viewportViolations(marks, model.width, model.height);
+  if (overflow.length) throw new Error(overflow[0]);
   return { values, marks, stage: stageAt(model, values.get(model.timeline.inputId)!) };
 }
 export function validBoundValue(property: string, value: number) {
-  return Number.isFinite(value) && (property === 'opacity' ? value >= 0 && value <= 1 : ['width', 'height', 'r', 'rx', 'ry'].includes(property) ? value >= 0 && value <= 10000 : Math.abs(value) <= 10000);
+  return Number.isFinite(value) && (property === 'opacity' ? value >= 0 && value <= 1 : ['rotation', 'phase'].includes(property) ? Math.abs(value) <= 1e6 : ['width', 'height', 'r', 'rx', 'ry'].includes(property) ? value >= 0 && value <= 10000 : Math.abs(value) <= 10000);
 }
 export function stageAt(model: SimulationModel, position: number) {
   return model.stages.find((stage, i) => position >= stage.start && (position < stage.end || i === model.stages.length - 1 && position === stage.end));
@@ -80,4 +83,4 @@ export function advanceTimeline(position: number, elapsedSeconds: number, min: n
   const next = position + Math.max(0, Math.min(elapsedSeconds, 0.1)) * (max - min) / duration;
   return next >= max ? { value: loop ? min + (next - min) % (max - min) : max, done: !loop } : { value: next, done: false };
 }
-export const bindingPropertiesFor = (type: VectorMark['type']): string[] => ([...({ rect: ['x', 'y', 'width', 'height', 'rx'], circle: ['cx', 'cy', 'r'], ellipse: ['cx', 'cy', 'rx', 'ry'], line: ['x', 'y', 'x2', 'y2'], path: [], text: ['x', 'y'] })[type], 'opacity']);
+export const bindingPropertiesFor = (type: VectorMark['type']): string[] => ([...({ rect: ['x', 'y', 'width', 'height', 'rx'], circle: ['cx', 'cy', 'r'], ellipse: ['cx', 'cy', 'rx', 'ry'], line: ['x', 'y', 'x2', 'y2'], path: [], text: ['x', 'y'], object: ['x', 'y', 'width', 'height', 'rotation', 'phase'], connector: [] })[type], 'opacity']);

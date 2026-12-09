@@ -1,17 +1,26 @@
+import { VISUAL_OBJECTS, OBJECT_PORTS } from '../types/visualObjects';
+import { validateVisualReferences } from './visualGeometry';
 import { z } from 'zod';
 const number = z.number().finite().min(-10000).max(10000);
 const positive = z.number().finite().min(0).max(10000);
 const color = z.string().regex(/^(?:#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|none)$/);
 export const vectorMarkSchema = z.strictObject({
-  id: z.string().min(1).max(48), type: z.enum(['rect', 'circle', 'ellipse', 'line', 'path', 'text']),
+  id: z.string().min(1).max(48), type: z.enum(['rect', 'circle', 'ellipse', 'line', 'path', 'text', 'object', 'connector']),
   x: number.optional(), y: number.optional(), width: positive.optional(), height: positive.optional(), rx: positive.optional(),
   cx: number.optional(), cy: number.optional(), r: positive.optional(), ry: positive.optional(), x2: number.optional(), y2: number.optional(),
+  object: z.enum(VISUAL_OBJECTS).optional(), flipX: z.boolean().optional(), rotation: z.number().finite().min(-1e6).max(1e6).optional(), phase: z.number().finite().min(-1e6).max(1e6).optional(),
+  fromId: z.string().min(1).max(48).optional(), toId: z.string().min(1).max(48).optional(), fromPort: z.enum(OBJECT_PORTS).optional(), toPort: z.enum(OBJECT_PORTS).optional(),
+  arrow: z.enum(['none', 'end', 'both']).optional(), route: z.enum(['straight', 'elbow']).optional(),
+  targetId: z.string().min(1).max(48).optional(), targetPort: z.enum(OBJECT_PORTS).optional(), labelSide: z.enum(['top', 'right', 'bottom', 'left']).optional(),
   d: z.string().min(1).max(6000).regex(/^[MmLlHhVvCcSsQqTtAaZz0-9.,eE+\-\s]+$/).optional(),
   text: z.string().max(120).optional(), fontSize: z.number().min(8).max(72).optional(), anchor: z.enum(['start', 'middle', 'end']).optional(),
   fill: color.optional(), stroke: color.optional(), strokeWidth: z.number().min(0).max(20).optional(), opacity: z.number().min(0).max(1).optional(),
 }).superRefine((m, ctx) => {
-  const required = { rect: ['x', 'y', 'width', 'height'], circle: ['cx', 'cy', 'r'], ellipse: ['cx', 'cy', 'rx', 'ry'], line: ['x', 'y', 'x2', 'y2'], path: ['d'], text: ['x', 'y', 'text'] }[m.type];
+  const required = { rect: ['x', 'y', 'width', 'height'], circle: ['cx', 'cy', 'r'], ellipse: ['cx', 'cy', 'rx', 'ry'], line: ['x', 'y', 'x2', 'y2'], path: ['d'], text: ['x', 'y', 'text'], object: ['object', 'x', 'y', 'width', 'height'], connector: ['fromId', 'toId'] }[m.type];
   if (required.some(key => m[key as keyof typeof m] === undefined)) ctx.addIssue({ code: 'custom', message: 'Missing geometry.' });
+  if (m.type === 'object' && (!m.width || !m.height)) ctx.addIssue({ code: 'custom', message: 'Objects need positive sizes.' });
+  if (m.type !== 'object' && (m.rotation !== undefined || m.phase !== undefined || m.object !== undefined)) ctx.addIssue({ code: 'custom', message: 'Only diagram objects have rotation and phase.' });
+  if (m.phase && !['rotor', 'gear', 'slider-crank'].includes(m.object || '')) ctx.addIssue({ code: 'custom', message: 'Phase drives a rotary or slider-crank object.' });
   if (m.d && ((m.d.match(/[MmLlHhVvCcSsQqTtAaZz]/g)?.length || 0) > 200 || (m.d.match(/[-+]?(?:\d*\.)?\d+(?:[eE][-+]?\d+)?/g) || []).some(n => !Number.isFinite(+n) || Math.abs(+n) > 10000))) ctx.addIssue({ code: 'custom', message: 'Path is unbounded.' });
 });
 export const illustrationSchema = z.strictObject({
@@ -21,6 +30,7 @@ export const illustrationSchema = z.strictObject({
   practice: z.strictObject({ prompt: z.string().min(1).max(180), targetStateId: z.string().min(1).max(48), reflection: z.string().min(1).max(180), transfer: z.string().min(1).max(180) }).optional(),
 }).superRefine((m, ctx) => {
   if (new Set(m.states.map(s => s.id)).size !== m.states.length || m.states.some(s => new Set(s.marks.map(mark => mark.id)).size !== s.marks.length)) ctx.addIssue({ code: 'custom', message: 'State and mark IDs must be unique.' });
+  for (const state of m.states) { try { validateVisualReferences(state.marks); } catch (error) { ctx.addIssue({ code: 'custom', message: (error as Error).message }); } }
   const geometry = m.states.map(s => JSON.stringify(s.marks.filter(mark => mark.type !== 'text')));
   if (new Set(geometry).size < 2) ctx.addIssue({ code: 'custom', message: 'Controls must change visible geometry, not just captions.' });
   const ids = new Set(m.states.flatMap(s => s.marks.map(mark => mark.id)));

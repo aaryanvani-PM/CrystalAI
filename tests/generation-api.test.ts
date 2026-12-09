@@ -478,3 +478,33 @@ test('one repair request fixes invalid primary and supporting views together', a
   });
   assert.equal(calls, 2);
 });
+
+test('the planned illustrated vocabulary is enforced in complementary views and repaired without redrawing the valid mechanism', async () => {
+  const { designConcept } = await import('../src/server/conceptDesign.ts');
+  const { crank } = await import('./fixtures/simulationModels.ts');
+  const part = (id: string, asset: string, x: number, y: number, size: number) => ({ id, type: 'object', object: asset, x, y, width: size, height: size });
+  const model = { ...crank, values: [], constraints: [], marks: [part('mechanism', 'slider-crank', 120, 90, 180), part('rotor', 'rotor', 420, 150, 80), { id: 'shaft', type: 'connector', fromId: 'mechanism', fromPort: 'drive', toId: 'rotor' }], bindings: [{ markId: 'mechanism', property: 'phase', value: 'angle' }, { markId: 'rotor', property: 'phase', value: 'angle' }], readouts: [], plot: undefined };
+  const wrap = (m: any) => ({ title: 'Connected parts', question: 'What changes when the angle changes?', assumptions: ['Schematic movement.'], example: { title: 'One mechanism', context: 'Follow the same connected parts.' }, model: m });
+  const boat = part('boat', 'boat', 100, 100, 180), rotor = part('propeller', 'rotor', 400, 200, 80);
+  const context = { kind: 'illustration', width: 600, height: 380, controlLabel: 'Condition', states: [{ id: 'off', label: 'Off', caption: 'The parts are at rest.', marks: [boat, rotor, { id: 'shaft', type: 'connector', fromId: 'boat', toId: 'propeller' }] }, { id: 'on', label: 'On', caption: 'The propeller has turned.', marks: [boat, { ...rotor, phase: 50 }, { id: 'shaft', type: 'connector', fromId: 'boat', toId: 'propeller' }] }] };
+  const bad = structuredClone(context); bad.states.forEach(state => { const mark: any = state.marks[0]; delete mark.object; mark.type = 'rect'; });
+  const design = { interaction: 'continuous', primaryKind: 'simulation', primaryObjects: ['slider-crank', 'rotor'], goal: 'Follow linked motion.', learnerAction: 'Use the angle slider.', evidence: 'Connected parts move together.', transferQuestion: 'What if a shaft disconnected?', relationships: ['Rotation drives the attached object.'], supporting: [{ kind: 'illustration', purpose: 'context', question: 'Where are the parts?', objects: ['boat', 'rotor'], layout: 'Boat faces right; rotor sits aft on the left.' }] };
+  let calls = 0;
+  await withApi({ designConcept, hasApiKey: () => true, generate: (async (_model: string, contents: string) => {
+    calls++;
+    if (calls === 1) return { text: JSON.stringify(design) };
+    if (calls === 2) return { text: JSON.stringify({ ...candidate(), exploration: wrap(model), supportingViews: [{ id: 'context', title: 'Where the parts sit', purpose: 'context', why: 'See the surrounding object.', exploration: wrap(bad) }] }) };
+    assert.match(contents, /Use the planned illustrated object boat/);
+    assert.match(contents, /"requiredObjects":\["boat","rotor"\]/);
+    assert.match(contents, /Boat faces right; rotor sits aft on the left/);
+    assert.ok(!contents.includes('"id":"mechanism"'));
+    return { text: JSON.stringify({ repairs: [{ index: 0, exploration: wrap(context) }] }) };
+  }) as any }, async url => {
+    const response = await post(url, { prompt: 'How do the connected moving parts work?' });
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.supportingViews[0].exploration.model.states[0].marks[0].object, 'boat');
+    assert.equal(result.exploration.model.marks[0].object, 'slider-crank');
+  });
+  assert.equal(calls, 3);
+});

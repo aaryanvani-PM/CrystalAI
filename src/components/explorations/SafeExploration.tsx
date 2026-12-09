@@ -12,9 +12,9 @@ class RenderBoundary extends React.Component<{ children: React.ReactNode }, { fa
   }
 }
 /** Validate at the last rendering boundary too, including imported or edited documents. */
-export function SafeExploration({ exploration }: { exploration: InteractiveExploration }) {
+export function SafeExploration({ exploration, presentation }: { exploration: InteractiveExploration; presentation?: 'context' }) {
   let validated: InteractiveExploration;
   try { validated = parseExploration(exploration); }
   catch { return <p role="alert" className="text-sm text-amber-200">This visual has invalid parameters. Load a valid example or refine the explanation.</p>; }
-  return <RenderBoundary key={JSON.stringify(validated)}><ExamplePlayground exploration={validated} /></RenderBoundary>;
+  return <RenderBoundary key={JSON.stringify(validated)}><ExamplePlayground exploration={validated} presentation={presentation} /></RenderBoundary>;
 }

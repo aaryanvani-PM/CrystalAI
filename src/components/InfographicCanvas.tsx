@@ -1,4 +1,3 @@
-import { actualLearnerAction } from '../utils/visualizationPlan';
 import { SupportingViews } from './SupportingViews';
 import { ConceptReferences } from './ConceptReferences';
 import React, { useState, useEffect } from 'react';
@@ -89,7 +88,7 @@ export const InfographicCanvas: React.FC<Props> = ({
       className="w-full min-w-0 max-w-full rounded-2xl sm:rounded-3xl bg-[#111113] border border-zinc-800/90 p-4 sm:p-6 lg:p-8 shadow-2xl flex flex-col gap-4 sm:gap-5 text-white font-sans relative"
     >
       {/* Title, Subtitle & In-Card Contextual Action Toolbar */}
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 sm:gap-4 min-w-0">
+      <div className="flex flex-col gap-3 min-w-0">
         <div className="flex flex-col gap-1 flex-1 min-w-0">
           {domainInfo && (
             <div className="text-xs text-zinc-400 font-medium">
@@ -223,10 +222,12 @@ export const InfographicCanvas: React.FC<Props> = ({
         <p className="text-xs text-amber-200/80">
           {data.references?.length ? 'Curated example · Simplified model; see assumptions and sources.' : <>{data.generationInfo?.origin === 'ai' ? 'AI-generated lesson' : 'Example lesson'} · Illustrative inputs; review AI-written claims.</>}
         </p>
-        <ConceptBasics basics={data.basics} onGenerate={onExplainBasics} />
-        {data.teachingPlan && <p className="text-sm leading-relaxed text-zinc-300"><span className="text-emerald-200">Try this: </span>{actualLearnerAction(data.exploration) || data.teachingPlan.learnerAction}</p>}
+
+        <SupportingViews data={data} position="before" />
+
         <ExplorationPanel data={data} onGenerate={onAddExploration} />
-        <SupportingViews data={data} />
+        <ConceptBasics basics={data.basics} onGenerate={onExplainBasics} />
+        <SupportingViews data={data} position="after" />
         {data.teachingPlan && <details className="rounded-xl border border-zinc-800 p-4 text-sm text-zinc-300"><summary className="cursor-pointer text-emerald-200">Can you use what you learned?</summary><p className="mt-3">{data.teachingPlan.transferQuestion}</p><p className="mt-2 text-xs text-zinc-400">Look for this evidence: {data.teachingPlan.evidence}</p></details>}
         <ConceptReferences data={data} />
         {data.explanation && (

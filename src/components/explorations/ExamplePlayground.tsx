@@ -1,3 +1,4 @@
+import { ContextIllustration } from './ContextIllustration';
 import { SimulationExploration } from './SimulationExploration';
 import { IllustrationExploration } from './IllustrationExploration';
 import { InterfaceExploration } from './InterfaceExploration';
@@ -15,7 +16,7 @@ import { QueueExploration } from './QueueExploration';
 import { PokerExploration } from './PokerExploration';
 import { ScenarioExploration } from './ScenarioExploration';
 
-export function ExamplePlayground({ exploration }: { exploration: InteractiveExploration }) {
+export function ExamplePlayground({ exploration, presentation }: { exploration: InteractiveExploration; presentation?: 'context' }) {
   const model = exploration.model;
   const frames = useMemo(() => exampleFrames(model), [model]);
   const [step, setStep] = useState<number | null>(null);
@@ -26,7 +27,7 @@ export function ExamplePlayground({ exploration }: { exploration: InteractiveExp
   const initial = preset?.frame.model || model;
   let visual: React.ReactNode;
   if (model.kind === 'simulation') visual = <SimulationExploration model={model} />;
-  else if (model.kind === 'illustration') visual = <IllustrationExploration model={model} />;
+  else if (model.kind === 'illustration') visual = presentation === 'context' ? <ContextIllustration model={model} /> : <IllustrationExploration model={model} />;
   else if (model.kind === 'interface') visual = <InterfaceExploration model={model} />;
   else if (model.kind === 'loan' || model.kind === 'inflation' || model.kind === 'budget') visual = <FinancialExploration model={model} />;
   else if (model.kind === 'dice') visual = <DiceExploration model={model} />;
@@ -39,7 +40,7 @@ export function ExamplePlayground({ exploration }: { exploration: InteractiveExp
   else if (model.kind === 'scenarios') visual = <ScenarioExploration model={model} />;
   else visual = <NumericExploration model={model} onInteract={explore} initial={initial.kind === model.kind ? initial : model} initialYear={preset?.frame.inspectedYear} />;
   return <div className="space-y-4">
-    {frames.length === 0 && exploration.example && <div className="border-l-2 border-emerald-400/60 pl-3"><p className="text-sm font-semibold text-emerald-200">{exploration.example.title}</p><p className="mt-1 text-xs text-zinc-400 leading-relaxed">{exploration.example.context}</p></div>}
+
     {frames.length > 0 && <div aria-label="Integrated example" className="border-l-2 border-emerald-400/60 pl-3 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0"><p className="text-sm font-semibold text-emerald-200">{exploration.example?.title || 'Walk through this example'}</p>{exploration.example?.context && <p className="mt-1 text-xs text-zinc-400 leading-relaxed">{exploration.example.context}</p>}</div>
@@ -53,5 +54,6 @@ export function ExamplePlayground({ exploration }: { exploration: InteractiveExp
       {step === null && preset && <p className="text-xs text-zinc-500">Exploring freely. Change the controls or replay the example.</p>}
     </div>}
     <div key={preset?.revision || 0}>{visual}</div>
+    {frames.length === 0 && exploration.example && !presentation && <details className="text-xs text-zinc-400"><summary className="cursor-pointer">Example setup · {exploration.example.title}</summary><p className="mt-2 leading-relaxed">{exploration.example.context}</p></details>}
   </div>;
 }

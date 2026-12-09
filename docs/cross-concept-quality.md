@@ -46,3 +46,7 @@ Boat-engine requests exposed two separate issues: rendering hit the former40-sec
 A subsequent boat-engine check completed both generation and repair in73.8 seconds but was rejected solely for a stale SVG authoring coordinate (piston.y66 versus computed75). Calculated bindings are now authoritative: validated simulation defaults are canonicalized locally from the same safe evaluator that renders them. This avoids a needless paid repair/rejection without weakening range, finite-value, visible-change, constraint or code-execution guards.
 
 After the timeout, batch-repair and safe-default normalization fixes, a fresh one-line “How does a boat engine work?” request returned HTTP200 in47.846 seconds, with provider=openai, model=gpt-6-luna, a simulation and one supporting view. This verifies the request path and app validation on that attempt, not factual certification or a reliability benchmark.
+
+## Visual composition follow-up
+
+The subsequent reusable SVG-object, attachment, spatial-planning and picture-first UI changes have129 passing tests. Live short-prompt checks still exposed semantic diagram failures and variable latency; they do not establish parity or a speed gain. See [the visual composition assessment](visual-composition.md) for the full changes, attempts, actual timings and release gaps. Its saved-scene compatibility caveat supersedes the earlier general compatibility statement for invalid simulation geometry.

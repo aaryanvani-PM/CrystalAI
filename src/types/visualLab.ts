@@ -1,7 +1,11 @@
 export interface VectorMark {
-  id: string; type: 'rect' | 'circle' | 'ellipse' | 'line' | 'path' | 'text';
+  id: string; type: 'rect' | 'circle' | 'ellipse' | 'line' | 'path' | 'text' | 'object' | 'connector';
   x?: number; y?: number; width?: number; height?: number; rx?: number;
   cx?: number; cy?: number; r?: number; ry?: number; x2?: number; y2?: number;
+  object?: import('./visualObjects').VisualObject; rotation?: number; phase?: number; flipX?: boolean;
+  fromId?: string; toId?: string; fromPort?: import('./visualObjects').ObjectPort; toPort?: import('./visualObjects').ObjectPort;
+  arrow?: 'none' | 'end' | 'both'; route?: 'straight' | 'elbow';
+  targetId?: string; targetPort?: import('./visualObjects').ObjectPort; labelSide?: 'top' | 'right' | 'bottom' | 'left';
   d?: string; text?: string; fontSize?: number; anchor?: 'start' | 'middle' | 'end';
   fill?: string; stroke?: string; strokeWidth?: number; opacity?: number;
 }

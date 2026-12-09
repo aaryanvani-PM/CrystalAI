@@ -1,3 +1,4 @@
+import { validateVisualReferences } from './visualGeometry';
 import { z } from 'zod';
 import { BINDABLE_PROPERTIES, SIMULATION_OPERATIONS, type SimulationModel } from '../types/simulation';
 import { vectorMarkSchema } from './visualLabValidation';
@@ -30,11 +31,13 @@ export const simulationSchema = z.strictObject({
   }
   for (const constraint of model.constraints || []) if (constraint.args.length !== (constraint.kind === 'distance' ? 4 : 2) || constraint.args.some(arg => typeof arg === 'string' && !ids.has(arg))) fail('Constraints require the correct number of existing value references.');
   const marks = new Map(model.marks.map(mark => [mark.id, mark]));
+  try { validateVisualReferences(model.marks); } catch (error) { fail((error as Error).message); }
   if (marks.size !== model.marks.length) fail('Marks need unique IDs.');
   const targets = new Set<string>();
   for (const binding of model.bindings) {
     const mark = marks.get(binding.markId), target = `${binding.markId}:${binding.property}`;
     if (!mark || !ids.has(binding.value) || targets.has(target) || !bindingPropertiesFor(mark.type).includes(binding.property)) fail('Bindings must target existing, compatible geometry exactly once.');
+    if (binding.property === 'phase' && !['rotor', 'gear', 'slider-crank'].includes(mark?.object || '')) fail('Phase bindings require a rotary or slider-crank object.');
     targets.add(target);
   }
   if (!model.bindings.some(b => marks.get(b.markId)?.type !== 'text' && b.value)) fail('Simulation must change visible objects.');
@@ -64,5 +67,5 @@ export const simulationSchema = z.strictObject({
       }
     }
     if (!changed) fail('Controls must produce a visible change: at least 2% of the canvas in geometry, or 0.2 opacity. Keep units and diagram scale consistent.');
-  } catch (error) { fail((error as Error).message.startsWith('Constraint ') ? (error as Error).message : 'The declared control range produces an undefined or unsafe frame.'); }
+  } catch (error) { fail((error as Error).message); }
 });

@@ -2,7 +2,7 @@
 
 **Turn a question into an interactive visual explanation: change inputs, inspect the result, and follow the mechanism.**
 
-The interface is branded **VisualizerAI**. This is a React/TypeScript prototype with an Express API and server-side Gemini generation.
+The interface is branded **VisualizerAI**. This is a React/TypeScript prototype with an Express API and server-side AI generation through a configurable provider adapter.
 
 [Deployed prototype](https://visualizerai.ai.studio/) · [Card types](src/types/infographic.ts) · [Runtime validation](src/utils/infographicValidation.ts)
 
@@ -152,3 +152,11 @@ The generic `simulation` toolkit composes SVG objects with an ordered numeric de
 `supportingViews` can add context, comparison or a missing mechanism with any supported renderer. They are bounded, nonrecursive, validated, saved and shared with the primary experiment. Existing saved lessons still load. The planner cannot silently trade continuous motion for fixed pictures; one bounded repair request can correct all flagged explorations together while preserving valid views. Fresh generation now normally uses two AI calls; an eligible repair adds one. All share a120-second request budget. Explicit provider timeouts are not automatically repeated by the browser. Local learning interactions make no AI calls.
 
 See [cross-concept architecture and quality audit](docs/cross-concept-quality.md) for live findings and remaining gaps. The current work does not establish learning superiority or ChatGPT parity across arbitrary concepts.
+
+### Recognizable objects and visual composition
+
+Illustrations and simulations now share twelve trusted SVG parts: boat, rotor, gear, slider-crank, tank, leaf, cell, server, database, document, light bulb and battery. These reusable parts can be combined with custom safe geometry for other subjects. Objects support rotation, mirroring and appropriate internal phase motion. The reciprocating linkage preserves its joints and lengths locally. ID-based connectors follow moving ports; labels can attach to objects, named parts or connector midpoints.
+
+Planning selects the needed objects, motion capability and a spatial blueprint before drawing. One bounded repair carries the same required parts and layout. The app checks references and sampled viewport bounds and rejects invalid simulation frames at runtime. Custom SVG path extents and scientific meaning are not certified by these checks. Older saved scenes with invalid geometry may be rejected when loaded; they are not silently redrawn or deleted.
+
+Context pictures precede the main experiment; scene controls, example setup and background explanation follow the image. The existing app theme and toolbar remain. See [visual composition assessment](docs/visual-composition.md) for actual one-line live results, failures, latency and remaining release gaps. Passing code checks does not establish that generated lessons match ChatGPT quality.

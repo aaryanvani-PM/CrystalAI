@@ -36,8 +36,9 @@ export function SimulationExploration({ model }: { model: SimulationModel }) {
   const py = (y: number) => 140 - (y - yMin) / (yMax - yMin) * 112;
   const figure = !frame.error && 'marks' in frame && frame.marks ? { kind: 'illustration' as const, width: model.width, height: model.height, controlLabel: timeline.label, states: [{ id: 'live', label: frame.stage?.label || timeline.label, caption: frame.stage?.caption || '', marks: frame.marks }] } : undefined;
   return <div className="space-y-4">
-    <div className="flex flex-wrap gap-2" aria-label="Simulation stages">{model.stages.map((stage, i) => <button key={i} type="button" aria-pressed={'stage' in frame && frame.stage === stage} className={`${button} ${'stage' in frame && frame.stage === stage ? 'border-emerald-500 bg-emerald-500/10 text-emerald-200' : ''}`} onClick={() => change(timeline.id, stage.start)}>{i + 1} · {stage.label}</button>)}</div>
+
     {figure && <IllustrationScene model={figure} index={0} />}
+    <div className="flex flex-wrap gap-2" aria-label="Simulation stages">{model.stages.map((stage, i) => <button key={i} type="button" aria-pressed={'stage' in frame && frame.stage === stage} className={`${button} ${'stage' in frame && frame.stage === stage ? 'border-emerald-500 bg-emerald-500/10 text-emerald-200' : ''}`} onClick={() => change(timeline.id, stage.start)}>{i + 1} · {stage.label}</button>)}</div>
     {frame.error ? <p role="alert" className="text-amber-200">{frame.error} Adjust a control or reset.</p> : <p className="border-l-2 border-emerald-400 pl-3 text-sm leading-relaxed text-emerald-100">{'stage' in frame && frame.stage?.caption}</p>}
     <div className="flex flex-wrap gap-2 items-center">
       <button type="button" disabled={Boolean(frame.error)} className={button} onClick={() => { if (!playing && inputs[timeline.id] >= timeline.max) setInputs(i => ({ ...i, [timeline.id]: timeline.min })); setPlaying(p => !p); }}>{playing ? 'Pause simulation' : 'Play simulation'}</button>

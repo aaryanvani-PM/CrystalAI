@@ -46,7 +46,7 @@ test('strict schemas translate nested optional fields, array constraints, and mo
   const restored = restoreOptionalFields(illustrated, EXPLORATION_RESPONSE_SCHEMA);
   assert.deepEqual(restored.model.states[0].marks[0], { id: 'dot', type: 'circle', cx: 10, cy: 20, r: 5, fill: '#fff' });
   const shapes = strictOutputSchema(EXPLORATION_RESPONSE_SCHEMA).properties.model.anyOf.find((branch: any) => branch.properties.kind.enum.includes('illustration')).properties.states.items.properties.marks.items.anyOf;
-  assert.equal(shapes.length, 6);
+  assert.equal(shapes.length, 8);
   assert.equal(shapes.find((s: any) => s.properties.type.enum[0] === 'circle').properties.d, undefined);
   assert.equal(strictOutputSchema(EXPLORATION_RESPONSE_SCHEMA).properties.example.properties.context.maxLength, 160);
 });

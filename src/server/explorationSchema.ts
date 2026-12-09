@@ -1,3 +1,4 @@
+import { VISUAL_OBJECTS, OBJECT_PORTS } from '../types/visualObjects.ts';
 import { BINDABLE_PROPERTIES, SIMULATION_OPERATIONS } from '../types/simulation.ts';
 import { Type, type Schema } from '@google/genai';
 import { SCENE_ICONS } from '../types/infographic.ts';
@@ -17,9 +18,11 @@ const mark: Schema = { anyOf: [
   vector('rect', { x: number('Coordinate'), y: number('Coordinate'), width: number('Size'), height: number('Size') }, { rx: number('Radius') }),
   vector('circle', { cx: number('Center'), cy: number('Center'), r: number('Radius') }),
   vector('ellipse', { cx: number('Center'), cy: number('Center'), rx: number('Radius'), ry: number('Radius') }),
-  vector('line', { x: number('Start'), y: number('Start'), x2: number('End'), y2: number('End') }),
+  vector('line', { x: number('Start'), y: number('Start'), x2: number('End'), y2: number('End') }, { arrow: { type: Type.STRING, enum: ['none', 'end', 'both'] } }),
   vector('path', { d: string('SVG geometry commands only; no markup') }),
-  vector('text', { x: number('Coordinate'), y: number('Coordinate'), text: string('Text <=120 chars') }, { fontSize: number('8..72'), anchor: { type: Type.STRING, enum: ['start', 'middle', 'end'] } }),
+  vector('text', { x: number('Coordinate'), y: number('Coordinate'), text: string('Text <=120 chars') }, { fontSize: number('8..72'), anchor: { type: Type.STRING, enum: ['start', 'middle', 'end'] }, targetId: string('Existing object or connector ID to label; use x=0,y=0 when attached'), targetPort: { type: Type.STRING, enum: [...OBJECT_PORTS] }, labelSide: { type: Type.STRING, enum: ['top', 'right', 'bottom', 'left'] } }),
+  object({ id: string('Stable object ID <=48'), type: kind('object'), object: { type: Type.STRING, enum: [...VISUAL_OBJECTS] }, x: number('Left'), y: number('Top'), width: number('Positive width'), height: number('Positive height'), rotation: number('Whole-object rotation in degrees; default0'), flipX: { type: Type.BOOLEAN, description: 'Mirror the object horizontally before rotating it; default false' }, phase: number('Rotary or slider-crank phase in degrees; default0'), opacity: number('0..1'), fill: string('Optional hex accent color') }, ['id', 'type', 'object', 'x', 'y', 'width', 'height']),
+  object({ id: string('Stable connector ID <=48'), type: kind('connector'), fromId: string('Existing non-text object ID'), toId: string('Different existing non-text object ID'), fromPort: { type: Type.STRING, enum: [...OBJECT_PORTS] }, toPort: { type: Type.STRING, enum: [...OBJECT_PORTS] }, arrow: { type: Type.STRING, enum: ['none', 'end', 'both'] }, route: { type: Type.STRING, enum: ['straight', 'elbow'] }, stroke: string('Hex color'), strokeWidth: number('0..20'), opacity: number('0..1') }, ['id', 'type', 'fromId', 'toId']),
 ] };
 export const EXPLORATION_RESPONSE_SCHEMA: Schema = object({
   title: string('Specific experiment title <=72 chars'), question: string('What changing the input lets the reader understand; <=180 chars'),

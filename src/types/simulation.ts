@@ -2,7 +2,7 @@ import type { VectorMark } from './visualLab';
 
 export const SIMULATION_OPERATIONS = ['add', 'subtract', 'multiply', 'divide', 'sin', 'cos', 'sqrt', 'power', 'mod', 'min', 'max', 'less', 'select', 'slider-crank'] as const;
 export type SimulationOperation = typeof SIMULATION_OPERATIONS[number];
-export const BINDABLE_PROPERTIES = ['x', 'y', 'x2', 'y2', 'cx', 'cy', 'width', 'height', 'r', 'rx', 'ry', 'opacity'] as const;
+export const BINDABLE_PROPERTIES = ['x', 'y', 'x2', 'y2', 'cx', 'cy', 'width', 'height', 'r', 'rx', 'ry', 'opacity', 'rotation', 'phase'] as const;
 /** A bounded numeric dependency graph. References are identifiers, never source code. */
 export interface SimulationModel {
   kind: 'simulation'; width: number; height: number;
