@@ -30,14 +30,13 @@ function getAI() {
 }
 
 // Override per deployment without editing application code.
-const MODELS_TO_TRY = (process.env.GEMINI_MODELS || 'gemini-3.5-flash-lite,gemini-3.8-flash')
+const MODELS_TO_TRY = (process.env.GEMINI_MODELS || 'gemini-2.5-flash')
   .split(',').map(model => model.trim()).filter(Boolean).slice(0, 3);
 
 function getModelConfigExtras(model: string): Record<string, any> {
-  // gemini-4-hydrogen defaults to ThinkingLevel.HIGH; LOW keeps structured JSON fast and avoids 503 timeouts
-  if (model === 'gemini-4-hydrogen' || model === 'gemini-3.8-flash') {
-    return { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } };
-  }
+  // Default model is gemini-2.5-flash (see MODELS_TO_TRY). Deployments may
+  // override via GEMINI_MODELS; only list model IDs verified for that key.
+  void model;
   return {};
 }
 
@@ -787,9 +786,21 @@ const PROJECTS_FILE = path.join(storageDirectory, 'projects.json');
 const SHARES_FILE = path.join(storageDirectory, 'shares.json');
 const app = express();
 app.use(express.json({ limit: '10mb' }));
+// Simple per-IP rate limit (prototype-grade; use a gateway/shared store in production).
+const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+function rateLimit(maxPerMinute: number) {
+  return (req: any, res: any, next: any) => {
+    const key = `${req.ip || 'unknown'}:${req.path}`;
+    const now = Date.now(); const bucket = rateBuckets.get(key);
+    if (!bucket || now > bucket.resetAt) { rateBuckets.set(key, { count: 1, resetAt: now + 60_000 }); return next(); }
+    if (bucket.count >= maxPerMinute) return res.status(429).json({ error: 'Too many requests. Please wait a minute and retry.', code: 'RATE_LIMITED' });
+    bucket.count += 1; return next();
+  };
+}
+
 const generate = options.generate || generateContentWithRetry;
 
-app.post('/api/infographic/explore', async (req: Request, res: Response): Promise<void> => {
+app.post('/api/infographic/explore', rateLimit(20), async (req: Request, res: Response): Promise<void> => {
   res.setHeader('Cache-Control', 'no-store');
   let currentData: MinimalInfographicData;
   try { currentData = parseInfographic(req.body?.currentData); }
@@ -813,7 +824,7 @@ app.post('/api/infographic/explore', async (req: Request, res: Response): Promis
 });
 
 // Add prerequisites to an older visual without regenerating it or its cached views.
-app.post('/api/infographic/basics', async (req: Request, res: Response): Promise<void> => {
+app.post('/api/infographic/basics', rateLimit(20), async (req: Request, res: Response): Promise<void> => {
   res.setHeader('Cache-Control', 'no-store');
   let currentData: MinimalInfographicData;
   try { currentData = parseInfographic(req.body?.currentData); }
@@ -844,7 +855,7 @@ app.post('/api/infographic/basics', async (req: Request, res: Response): Promise
 });
 
 
-app.post('/api/infographic/generate', async (req: Request, res: Response): Promise<void> => {
+app.post('/api/infographic/generate', rateLimit(20), async (req: Request, res: Response): Promise<void> => {
   res.setHeader('Cache-Control', 'no-store');
   try {
   const { prompt, currentData: rawCurrentData, editInstruction, audience: requestedAudience, sceneId } = req.body || {};
@@ -1055,7 +1066,7 @@ app.get('/api/projects', (req: Request, res: Response): void => {
   res.json(projects);
 });
 
-app.post('/api/projects', (req: Request, res: Response): void => {
+app.post('/api/projects', rateLimit(30), (req: Request, res: Response): void => {
   const { project } = req.body;
   if (!project || !project.id) {
     res.status(400).json({ error: 'Valid project object with id is required' });
@@ -1084,7 +1095,7 @@ app.delete('/api/projects/:id', (req: Request, res: Response): void => {
 });
 
 // Share links API
-app.post('/api/share', (req: Request, res: Response): void => {
+app.post('/api/share', rateLimit(30), (req: Request, res: Response): void => {
   let data;
   try { data = parseInfographic(req.body?.data); }
   catch { res.status(400).json({ error: 'A complete, valid visual is required to share.' }); return; }
@@ -1095,6 +1106,7 @@ app.post('/api/share', (req: Request, res: Response): void => {
   shares[shareId] = {
     ...data,
     sharedAt: Date.now(),
+    expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000,
   };
 
   writeJsonFile(SHARES_FILE, shares);
@@ -1106,7 +1118,7 @@ app.get('/api/share/:shareId', (req: Request, res: Response): void => {
   const shares = readJsonFile<Record<string, any>>(SHARES_FILE, {});
 
   const sharedData = shares[shareId];
-  if (!sharedData) {
+  if (!sharedData || (sharedData.expiresAt && Date.now() > sharedData.expiresAt)) {
     res.status(404).json({ error: 'Shared infographic not found or expired' });
     return;
   }

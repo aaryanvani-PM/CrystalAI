@@ -6,6 +6,12 @@ The interface is branded **VisualizerAI**. This is a React/TypeScript prototype 
 
 [Deployed prototype](https://visualizerai.ai.studio/) · [Card types](src/types/infographic.ts) · [Runtime validation](src/utils/infographicValidation.ts)
 
+## Why this exists / status
+
+**What:** type a question, get one interactive visual you can manipulate instead of a wall of text. **Why:** many explanations fail because the mechanism stays abstract; changing an input and watching the result move makes cause and effect concrete. **How:** server-side Gemini returns a structured model from a bounded card library, the browser renders controls and computes results locally, and AI-written text is labelled unverified (no citations, no measured learning claim).
+
+**Status:** deployed prototype at visualizerai.ai.studio (AI Studio-hosted). Repo name CrystalAI, product brand VisualizerAI — same project. Generation/share endpoints are per-IP rate-limited in this repo; share links expire after 30 days. These fixes reach the live site only after the owner pulls/syncs in AI Studio and republishes the same URL.
+
 ## Explanation workflow
 
 1. Enter a question. Every new explanation assumes a beginner with everyday basic knowledge; there is no level selector.
